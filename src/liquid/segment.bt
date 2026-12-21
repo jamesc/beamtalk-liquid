@@ -10,12 +10,12 @@
 typed Value subclass: Segment
   field: kind :: Symbol = #text
   field: text :: String = ""
-  field: tokens :: List = #()
+  field: tokens :: List(Token) = #()
   field: line :: Integer = 1
   field: column :: Integer = 1
 
-  /// Name of a tag (first identifier token), or nil.
+  /// Name of a tag (first identifier token), or nil. An ident token's value is a String.
   tagName -> String | Nil =>
     self.tokens isEmpty ifTrue: [^nil]
     tok := self.tokens first
-    tok kind =:= #ident ifTrue: [tok value] ifFalse: [nil]
+    tok kind =:= #ident ifTrue: [tok value displayString] ifFalse: [nil]

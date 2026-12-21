@@ -40,7 +40,7 @@ typed Object subclass: Parser
   // ---- expressions --------------------------------------------------------
 
   /// A literal or variable path. Returns `{expr, rest}`.
-  class primary: toks :: List seg: seg :: Segment -> Tuple =>
+  class primary: toks :: List(Token) seg: seg :: Segment -> Tuple =>
     toks isEmpty ifTrue: [self failSeg: seg message: "Expression expected"]
     t := toks first
     (t kind =:= #number or: [
@@ -61,7 +61,7 @@ typed Object subclass: Parser
     self variable: toks seg: seg
 
   /// A variable path: `a`, `a.b`, `a[0]`, `a["k"].b`.
-  class variable: toks :: List seg: seg :: Segment -> Tuple =>
+  class variable: toks :: List(Token) seg: seg :: Segment -> Tuple =>
     root := toks first
     parts := #(Literal new: #{#value => root value})
     text := root value
