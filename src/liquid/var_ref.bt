@@ -19,27 +19,26 @@ typed Expr subclass: VarRef
     defined := true
     errs := #()
     index := 0
-    self.parts
-      do: [:part :: Expr |
-        defined
-          ifTrue: [
-            {key, partErrs} := part eval: scope
-            errs := errs ++ partErrs
-            {found, value} := (index =:= 0) ifTrue: [
-              Renderer lookup: scope vars key: key
-            ] ifFalse: [Renderer lookup: current key: key]
-            found ifTrue: [current := value] ifFalse: [defined := false]
-          ]
-        index := index + 1
+    self.parts do: [:part :: Expr |
+      defined ifTrue: [
+        {key, partErrs} := part eval: scope
+        errs := errs ++ partErrs
+        {found, value} := (index =:= 0)
+          ifTrue: [Renderer lookup: scope vars key: key]
+          ifFalse: [Renderer lookup: current key: key]
+        found ifTrue: [current := value] ifFalse: [defined := false]
       ]
+      index := index + 1
+    ]
     defined ifTrue: [^{current, errs}]
-    scope strict
-      ifTrue: [
-        errs := errs
-          ++ #(LiquidError
+    scope strict ifTrue: [
+      errs := errs
+        ++ #(
+          LiquidError
             kind: #undefined_variable
             line: self.line
             column: self.column
-            detail: "Undefined variable: {self.text}")
-      ]
+            detail: "Undefined variable: {self.text}"
+        )
+    ]
     {nil, errs}

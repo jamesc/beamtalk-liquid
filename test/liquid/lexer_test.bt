@@ -15,7 +15,9 @@ TestCase subclass: LexerTest
     self assert: errs isEmpty
 
   testOutputAndTag =>
-    self assert: (LexerTest kinds: "a\{\{ x }}b\{% if y %}c") equals: #(#text, #output, #text, #tag, #text)
+    self
+      assert: (LexerTest kinds: "a\{\{ x }}b\{% if y %}c")
+      equals: #(#text, #output, #text, #tag, #text)
 
   testTokensOfOutput =>
     {segs, _errs} := Lexer tokenize: "\{\{ a.b | f: 1, ""s"" }}"
@@ -26,9 +28,7 @@ TestCase subclass: LexerTest
     {segs, _errs} := Lexer tokenize: "\{\{ 1.5 }}"
     self assert: segs first tokens first value equals: 1.5
     {segs2, _errs2} := Lexer tokenize: "\{\{ 1.x }}"
-    self assert: (segs2 first tokens collect: [:t :: Token |
-      t value
-    ]) equals: #(1, ".", "x")
+    self assert: (segs2 first tokens collect: [:t :: Token | t value]) equals: #(1, ".", "x")
 
   testNegativeNumber =>
     {segs, _errs} := Lexer tokenize: "\{\{ -3 }}"
@@ -40,9 +40,7 @@ TestCase subclass: LexerTest
 
   testSingleAndDoubleQuotes =>
     {segs, _errs} := Lexer tokenize: "\{\{ 'x' }}\{\{ ""y"" }}"
-    self assert: (segs collect: [:s :: Segment |
-      s tokens first value
-    ]) equals: #("x", "y")
+    self assert: (segs collect: [:s :: Segment | s tokens first value]) equals: #("x", "y")
 
   testBraceInsideStringDoesNotClose =>
     {segs, _errs} := Lexer tokenize: "\{\{ ""}}"" }}"
@@ -50,9 +48,8 @@ TestCase subclass: LexerTest
 
   testOperators =>
     {segs, _errs} := Lexer tokenize: "\{% if a == b != c <> d <= e >= f < g > h %}"
-    ops := (segs first tokens select: [:t :: Token |
-      t kind =:= #op
-    ]) collect: [:t :: Token | t value]
+    ops := (segs first tokens select: [:t :: Token | t kind =:= #op])
+      collect: [:t :: Token | t value]
     self assert: ops equals: #("==", "!=", "<>", "<=", ">=", "<", ">")
 
   testPositionsAreLineAndColumn =>
@@ -99,9 +96,7 @@ TestCase subclass: LexerTest
 
   testBothSides =>
     {segs, _errs} := Lexer tokenize: "a \{%- if x -%} b"
-    self assert: (segs collect: [:s :: Segment |
-      s kind
-    ]) equals: #(#text, #tag, #text)
+    self assert: (segs collect: [:s :: Segment | s kind]) equals: #(#text, #tag, #text)
     self assert: segs first text equals: "a"
     self assert: segs last text equals: "b"
 
@@ -116,9 +111,7 @@ TestCase subclass: LexerTest
 
   testRawBodyIsLiteral =>
     {segs, _errs} := Lexer tokenize: "\{% raw %}\{\{ x }} \{% if %}\{% endraw %}!"
-    self assert: (segs collect: [:s :: Segment |
-      s text
-    ]) equals: #("\{\{ x }} \{% if %}", "!")
+    self assert: (segs collect: [:s :: Segment | s text]) equals: #("\{\{ x }} \{% if %}", "!")
 
   testRawTrimmedByDash =>
     {segs, _errs} := Lexer tokenize: "\{% raw -%}  body  \{%- endraw %}"
@@ -132,7 +125,8 @@ TestCase subclass: LexerTest
     self assert: errs first detail equals: "Raw tag not terminated"
 
   testCommentIsSkippedAndMalformedMarkupInsideIsFine =>
-    {segs, errs} := Lexer tokenize: "a\{% comment %} \{% if \{\{ ""unterminated ; \{% endcomment %}b"
+    {segs, errs} := Lexer
+      tokenize: "a\{% comment %} \{% if \{\{ ""unterminated ; \{% endcomment %}b"
     self assert: errs isEmpty
     self assert: (segs collect: [:s :: Segment | s text]) equals: #("a", "b")
 

@@ -11,9 +11,8 @@ typed Object subclass: Filters
     name =:= "default" ifTrue: [^{0, 1}]
     name =:= "truncate" ifTrue: [^{0, 2}]
     name =:= "join" ifTrue: [^{0, 1}]
-    (#("upcase", "downcase", "strip", "size", "first", "last", "escape") includes: name) ifTrue: [
-      ^{0, 0}
-    ]
+    (#("upcase", "downcase", "strip", "size", "first", "last", "escape") includes: name)
+      ifTrue: [^{0, 0}]
     nil
 
   /// Apply a filter. Returns `{value, errorMessage | nil}`.
@@ -47,12 +46,8 @@ typed Object subclass: Filters
   /// `truncate: length = 50, ellipsis = "..."`. The ellipsis counts towards the length.
   class truncate: input :: Object | Nil args: args :: List -> Tuple =>
     limit := args isEmpty ifTrue: [50] ifFalse: [args first]
-    (limit isKindOf: Integer) ifFalse: [
-      ^{input, "truncate: invalid integer {limit}"}
-    ]
-    ellipsis := args size < 2 ifTrue: [
-      "..."
-    ] ifFalse: [Renderer stringify: (args at: 2)]
+    (limit isKindOf: Integer) ifFalse: [^{input, "truncate: invalid integer {limit}"}]
+    ellipsis := args size < 2 ifTrue: ["..."] ifFalse: [Renderer stringify: (args at: 2)]
     text := Renderer stringify: input
     text length > limit ifFalse: [^{text, nil}]
     keep := limit - ellipsis length
@@ -64,9 +59,7 @@ typed Object subclass: Filters
     glue := args isEmpty ifTrue: [" "] ifFalse: [Renderer stringify: args first]
     items := self itemsOf: input
     parts := #()
-    items do: [:each :: Object |
-      parts := parts addFirst: (Renderer stringify: each)
-    ]
+    items do: [:each :: Object | parts := parts addFirst: (Renderer stringify: each)]
     parts reversed join: glue
 
   /// A list view of a value: lists flatten, nil is empty, anything else is a single item.
@@ -102,4 +95,8 @@ typed Object subclass: Filters
   /// HTML-escape `& < > " '` (as `&amp; &lt; &gt; &quot; &#39;`).
   class escape: input :: Object | Nil -> String =>
     text := Renderer stringify: input
-    ((((text replaceAll: "&" with: "&amp;") replaceAll: "<" with: "&lt;") replaceAll: ">" with: "&gt;") replaceAll: """" with: "&quot;") replaceAll: "'" with: "&#39;"
+    ((((text replaceAll: "&" with: "&amp;") replaceAll: "<" with: "&lt;")
+      replaceAll: ">"
+      with: "&gt;"
+    ) replaceAll: """" with: "&quot;"
+    ) replaceAll: "'" with: "&#39;"
