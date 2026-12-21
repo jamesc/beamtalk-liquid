@@ -9,17 +9,13 @@ TestCase subclass: FiltersTest
 
   /// The rendered text, or the error message if parse or render failed.
   class text: source :: String vars: vars :: Dictionary -> String =>
-    (self run: source vars: vars) ifOk: [:t |
-      t
-    ] ifError: [:e | "ERROR " ++ e message]
+    (self run: source vars: vars) ifOk: [:t | t] ifError: [:e | "ERROR " ++ e message]
 
   class run: source :: String vars: vars :: Dictionary -> Result =>
     (Liquid parse: source) andThen: [:t | t render: vars]
 
   class strict: source :: String vars: vars :: Dictionary -> Result =>
-    (Liquid parse: source) andThen: [:t |
-      t render: vars options: #{#strictVariables => true}
-    ]
+    (Liquid parse: source) andThen: [:t | t render: vars options: #{#strictVariables => true}]
 
   class parseError: source :: String -> LiquidError =>
     (Liquid parse: source) error
@@ -48,7 +44,9 @@ TestCase subclass: FiltersTest
     self assert: (FiltersTest f: "default" x: "v") equals: "v"
 
   testDefaultOnUndefinedVariable =>
-    self assert: (FiltersTest text: "\{\{ nope | default: ""fallback"" }}" vars: #{}) equals: "fallback"
+    self
+      assert: (FiltersTest text: "\{\{ nope | default: ""fallback"" }}" vars: #{})
+      equals: "fallback"
 
   testDefaultOnUndefinedVariableIsNotAStrictError =>
     r := FiltersTest strict: "\{\{ nope | default: ""fallback"" }}" vars: #{}
@@ -83,19 +81,27 @@ TestCase subclass: FiltersTest
     self assert: (FiltersTest f: "truncate: 5" x: "exact") equals: "exact"
 
   testTruncateEllipsisCountsAgainstLength =>
-    self assert: (FiltersTest f: "truncate: 10" x: "Ground control to Major Tom.") equals: "Ground ..."
+    self
+      assert: (FiltersTest f: "truncate: 10" x: "Ground control to Major Tom.")
+      equals: "Ground ..."
 
   testTruncateCustomEllipsis =>
-    self assert: (FiltersTest f: "truncate: 25, "", and so on""" x: "Ground control to Major Tom.") equals: "Ground control, and so on"
+    self
+      assert: (FiltersTest f: "truncate: 25, "", and so on""" x: "Ground control to Major Tom.")
+      equals: "Ground control, and so on"
 
   testTruncateNoEllipsis =>
-    self assert: (FiltersTest f: "truncate: 20, """"" x: "Ground control to Major Tom.") equals: "Ground control to Ma"
+    self
+      assert: (FiltersTest f: "truncate: 20, """"" x: "Ground control to Major Tom.")
+      equals: "Ground control to Ma"
 
   testTruncateShorterThanEllipsis =>
     self assert: (FiltersTest f: "truncate: 2" x: "abcdef") equals: "..."
 
   testTruncateCountsCharactersNotBytes =>
-    self assert: (FiltersTest f: "truncate: 5, ""…""" x: "日本語日本語日本語") equals: "日本語日…"
+    self
+      assert: (FiltersTest f: "truncate: 5, ""…""" x: "日本語日本語日本語")
+      equals: "日本語日…"
 
   testTruncateRejectsNonIntegerLength =>
     r := FiltersTest run: "\{\{ x | truncate: ""a"" }}" vars: #{"x" => "hello"}
@@ -145,10 +151,14 @@ TestCase subclass: FiltersTest
 
   // ---- escape
   testEscape =>
-    self assert: (FiltersTest f: "escape" x: "<a href=""x"">Tom & 'Jerry'</a>") equals: "&lt;a href=&quot;x&quot;&gt;Tom &amp; &#39;Jerry&#39;&lt;/a&gt;"
+    self
+      assert: (FiltersTest f: "escape" x: "<a href=""x"">Tom & 'Jerry'</a>")
+      equals: "&lt;a href=&quot;x&quot;&gt;Tom &amp; &#39;Jerry&#39;&lt;/a&gt;"
 
   testEscapeSolidDocExample =>
-    self assert: (FiltersTest f: "escape" x: "Have you read 'James & the Giant Peach'?") equals: "Have you read &#39;James &amp; the Giant Peach&#39;?"
+    self
+      assert: (FiltersTest f: "escape" x: "Have you read 'James & the Giant Peach'?")
+      equals: "Have you read &#39;James &amp; the Giant Peach&#39;?"
 
   testEscapeDoesNotDoubleEscapeItsOwnOutputWithinOneCall =>
     self assert: (FiltersTest f: "escape" x: "&lt;") equals: "&amp;lt;"
@@ -156,25 +166,23 @@ TestCase subclass: FiltersTest
   // ---- chaining and syntax
   testFiltersApplyLeftToRight =>
     self
-      assert: (FiltersTest text: "\{\{ x | strip | upcase | truncate: 4, """" }}" vars: #{
-        "x" => "  hello  "
-      })
+      assert: (FiltersTest
+        text: "\{\{ x | strip | upcase | truncate: 4, """" }}"
+        vars: #{"x" => "  hello  "}
+      )
       equals: "HELL"
 
   testValueIsFirstArgument =>
-    self assert: (FiltersTest text: "\{\{ xs | join: ""+"" | size }}" vars: #{
-      "xs" => #(10, 20)
-    }) equals: "5"
+    self
+      assert: (FiltersTest text: "\{\{ xs | join: ""+"" | size }}" vars: #{"xs" => #(10, 20)})
+      equals: "5"
 
   testFilterOnLiteral =>
     self assert: (FiltersTest text: "\{\{ ""abc"" | upcase }}" vars: #{}) equals: "ABC"
 
   testFilterArgumentCanBeAVariable =>
     self
-      assert: (FiltersTest text: "\{\{ xs | join: sep }}" vars: #{
-        "xs" => #(1, 2),
-        "sep" => "/"
-      })
+      assert: (FiltersTest text: "\{\{ xs | join: sep }}" vars: #{"xs" => #(1, 2), "sep" => "/"})
       equals: "1/2"
 
   testBarePipeIsParseError =>
@@ -187,7 +195,9 @@ TestCase subclass: FiltersTest
     self assert: e detail equals: "Arguments expected"
 
   testColonBeforePipeIsParseError =>
-    self assert: (FiltersTest parseError: "\{\{ x | truncate: | upcase }}") detail equals: "Arguments expected"
+    self
+      assert: (FiltersTest parseError: "\{\{ x | truncate: | upcase }}") detail
+      equals: "Arguments expected"
 
   testUnknownFilterIsError =>
     e := FiltersTest parseError: "\{\{ x | frobnicate }}"

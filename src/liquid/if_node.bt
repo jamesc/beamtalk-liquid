@@ -15,21 +15,17 @@ typed AstNode subclass: IfNode
     errs := #()
     chosen := nil
     index := 0
-    self.branches
-      do: [:branch :: Tuple |
-        chosen isNil
-          ifTrue: [
-            {cond, body} := branch
-            {value, condErrs} := cond eval: scope
-            errs := errs ++ condErrs
-            truth := Renderer truthy: value
-            pass := (index =:= 0 and: [
-              self.negate
-            ]) ifTrue: [truth not] ifFalse: [truth]
-            pass ifTrue: [chosen := body]
-          ]
-        index := index + 1
+    self.branches do: [:branch :: Tuple |
+      chosen isNil ifTrue: [
+        {cond, body} := branch
+        {value, condErrs} := cond eval: scope
+        errs := errs ++ condErrs
+        truth := Renderer truthy: value
+        pass := (index =:= 0 and: [self.negate]) ifTrue: [truth not] ifFalse: [truth]
+        pass ifTrue: [chosen := body]
       ]
+      index := index + 1
+    ]
     body := chosen isNil ifTrue: [self.elseBody] ifFalse: [chosen]
     {text, bodyErrs} := Renderer renderAll: body scope: scope
     {text, errs ++ bodyErrs}

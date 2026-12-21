@@ -18,13 +18,11 @@ typed Value subclass: LiquidError
   field: rest :: List = #()
 
   /// Build one error. `rest` starts empty.
-  class kind: kind :: Symbol line: line :: Integer column: column :: Integer detail: detail :: String -> LiquidError =>
-    LiquidError new: #{
-      #kind => kind,
-      #line => line,
-      #column => column,
-      #detail => detail
-    }
+  class kind: kind :: Symbol
+      line: line :: Integer
+      column: column :: Integer
+      detail: detail :: String -> LiquidError =>
+    LiquidError new: #{#kind => kind, #line => line, #column => column, #detail => detail}
 
   /// Combine a non-empty list of errors into one. The first becomes the
   /// primary; the others become `rest`.
