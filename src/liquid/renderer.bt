@@ -9,12 +9,11 @@ typed Object subclass: Renderer
   class renderAll: nodes :: List scope: scope :: Scope -> Tuple =>
     pieces := #()
     errChunks := #()
-    nodes
-      do: [:node :: AstNode |
-        {text, nodeErrs} := node render: scope
-        pieces := pieces addFirst: text
-        nodeErrs isEmpty ifFalse: [errChunks := errChunks addFirst: nodeErrs]
-      ]
+    nodes do: [:node :: AstNode |
+      {text, nodeErrs} := node render: scope
+      pieces := pieces addFirst: text
+      nodeErrs isEmpty ifFalse: [errChunks := errChunks addFirst: nodeErrs]
+    ]
     {pieces reversed join, errChunks reversed flatten}
 
   /// Only `nil` and `false` are falsy (`0`, `""` and `#()` are truthy).
@@ -27,9 +26,8 @@ typed Object subclass: Renderer
     value match: [
       nil -> "";
       s :: String -> s;
-      items :: List -> items inject: "" into: [:acc :: String :each :: Object |
-        acc ++ (self stringify: each)
-      ];
+      items :: List ->
+        items inject: "" into: [:acc :: String :each :: Object | acc ++ (self stringify: each)];
       _ -> value displayString
     ]
 
@@ -42,9 +40,7 @@ typed Object subclass: Renderer
     container match: [
       map :: Dictionary -> self lookupMap: map key: key;
       items :: List -> self lookupList: items key: key;
-      text :: String -> key =:= "size" ifTrue: [
-        {true, text length}
-      ] ifFalse: [{false, nil}];
+      text :: String -> key =:= "size" ifTrue: [{true, text length}] ifFalse: [{false, nil}];
       _ -> {false, nil}
     ]
 

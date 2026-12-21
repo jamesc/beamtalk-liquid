@@ -20,10 +20,7 @@ typed Expr subclass: Compare
     op =:= "contains" ifTrue: [^{(self contains: l item: r), nil}]
     (op =:= "==") ifTrue: [^{l == r, nil}]
     (op =:= "!=" or: [op =:= "<>"]) ifTrue: [^{(l == r) not, nil}]
-    self
-      order: op
-      left: l
-      right: r
+    self order: op left: l right: r
 
   class contains: l :: Object | Nil item: r :: Object | Nil -> Boolean =>
     (l isNil or: [r isNil]) ifTrue: [^false]
@@ -40,14 +37,11 @@ typed Expr subclass: Compare
     rNum := r isKindOf: Number
     lStr := l isKindOf: String
     rStr := r isKindOf: String
-    (lStr and: [
-      rNum
-    ]) ifTrue: [^{false, "comparison of String with {r} failed"}]
-    (lNum and: [rStr])
-      ifTrue: [
-        kind := (l isKindOf: Float) ifTrue: ["Float"] ifFalse: ["Integer"]
-        ^{false, "comparison of {kind} with String failed"}
-      ]
+    (lStr and: [rNum]) ifTrue: [^{false, "comparison of String with {r} failed"}]
+    (lNum and: [rStr]) ifTrue: [
+      kind := (l isKindOf: Float) ifTrue: ["Float"] ifFalse: ["Integer"]
+      ^{false, "comparison of {kind} with String failed"}
+    ]
     ((lNum and: [rNum]) or: [lStr and: [rStr]]) ifFalse: [^{false, nil}]
     op =:= "<" ifTrue: [^{l < r, nil}]
     op =:= "<=" ifTrue: [^{l <= r, nil}]
@@ -57,18 +51,9 @@ typed Expr subclass: Compare
   eval: scope :: Scope -> Tuple =>
     {l, e1} := self.left eval: scope
     {r, e2} := self.right eval: scope
-    {result, err} := Compare
-      apply: self.op
-      to: l
-      and: r
+    {result, err} := Compare apply: self.op to: l and: r
     errs := e1 ++ e2
-    err isNil
-      ifFalse: [
-        errs := errs
-          ++ #(LiquidError
-            kind: #render
-            line: self.line
-            column: self.column
-            detail: err)
-      ]
+    err isNil ifFalse: [
+      errs := errs ++ #(LiquidError kind: #render line: self.line column: self.column detail: err)
+    ]
     {result, errs}

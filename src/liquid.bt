@@ -19,10 +19,9 @@ typed Object subclass: Liquid
   class parse: source :: String -> Result =>
     {segs, lexErrs} := Lexer tokenize: source
     {nodes, parseErrs} := Parser parseAll: segs
-    errs := (lexErrs ++ parseErrs)
-      sort: [:a :: LiquidError :b :: LiquidError |
-        a line < b line or: [a line =:= b line and: [a column <= b column]]
-      ]
-    errs isEmpty ifTrue: [
-      Result ok: (Template new: #{#nodes => nodes})
-    ] ifFalse: [Result error: (LiquidError fromList: errs)]
+    errs := (lexErrs ++ parseErrs) sort: [:a :: LiquidError :b :: LiquidError |
+      a line < b line or: [a line =:= b line and: [a column <= b column]]
+    ]
+    errs isEmpty
+      ifTrue: [Result ok: (Template new: #{#nodes => nodes})]
+      ifFalse: [Result error: (LiquidError fromList: errs)]

@@ -11,7 +11,4 @@ typed Value subclass: Scope
 
   /// A copy with `name` bound to `value`.
   bind: name :: String to: value :: Object | Nil -> Scope =>
-    Scope new: #{
-      #vars => (self.vars at: name put: value),
-      #strict => self.strict
-    }
+    Scope new: #{#vars => (self.vars at: name put: value), #strict => self.strict}

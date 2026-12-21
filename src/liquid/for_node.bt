@@ -25,33 +25,31 @@ typed AstNode subclass: ForNode
   render: scope :: Scope -> Tuple =>
     {coll, errs} := self.collection eval: scope
     items := ForNode itemsOf: coll
-    items isEmpty
-      ifTrue: [
-        {text, elseErrs} := Renderer renderAll: self.elseBody scope: scope
-        ^{text, errs ++ elseErrs}
-      ]
+    items isEmpty ifTrue: [
+      {text, elseErrs} := Renderer renderAll: self.elseBody scope: scope
+      ^{text, errs ++ elseErrs}
+    ]
     parent := scope vars at: "forloop" ifAbsent: [nil]
     total := items size
     pieces := #()
     errChunks := #(errs)
     position := 0
-    items
-      do: [:item :: Object |
-        forloop := #{
-          "index" => position + 1,
-          "index0" => position,
-          "rindex" => total - position,
-          "rindex0" => total - position - 1,
-          "first" => position =:= 0,
-          "last" => position =:= (total - 1),
-          "length" => total,
-          "parentloop" => parent,
-          "name" => "{self.varName}-{self.collectionText}"
-        }
-        inner := (scope bind: self.varName to: item) bind: "forloop" to: forloop
-        {text, bodyErrs} := Renderer renderAll: self.body scope: inner
-        pieces := pieces addFirst: text
-        bodyErrs isEmpty ifFalse: [errChunks := errChunks addFirst: bodyErrs]
-        position := position + 1
-      ]
+    items do: [:item :: Object |
+      forloop := #{
+        "index" => position + 1,
+        "index0" => position,
+        "rindex" => total - position,
+        "rindex0" => total - position - 1,
+        "first" => position =:= 0,
+        "last" => position =:= (total - 1),
+        "length" => total,
+        "parentloop" => parent,
+        "name" => "{self.varName}-{self.collectionText}"
+      }
+      inner := (scope bind: self.varName to: item) bind: "forloop" to: forloop
+      {text, bodyErrs} := Renderer renderAll: self.body scope: inner
+      pieces := pieces addFirst: text
+      bodyErrs isEmpty ifFalse: [errChunks := errChunks addFirst: bodyErrs]
+      position := position + 1
+    ]
     {pieces reversed join, errChunks reversed flatten}
