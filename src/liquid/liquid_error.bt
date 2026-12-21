@@ -15,7 +15,7 @@ typed Value subclass: LiquidError
   field: line :: Integer = 1
   field: column :: Integer = 1
   field: detail :: String = ""
-  field: rest :: List = #()
+  field: rest :: List(LiquidError) = #()
 
   /// Build one error. `rest` starts empty.
   class kind: kind :: Symbol
@@ -26,7 +26,7 @@ typed Value subclass: LiquidError
 
   /// Combine a non-empty list of errors into one. The first becomes the
   /// primary; the others become `rest`.
-  class fromList: errors :: List -> LiquidError =>
+  class fromList: errors :: List(LiquidError) -> LiquidError =>
     first := errors first
     first withRest: (errors rest)
 
