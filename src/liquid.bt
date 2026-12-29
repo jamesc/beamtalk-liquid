@@ -29,7 +29,7 @@ typed Object subclass: Liquid
     // On its own there is no other template that it could render.
     all := self sort: errs ++ (LiquidLinker unknownIn: (LiquidLinker rendersIn: nodes) of: #())
     all isEmpty
-      ifTrue: [Result ok: (Template nodes: nodes name: "" templates: #{})]
+      ifTrue: [Result ok: (Template new: #{#nodes => nodes})]
       ifFalse: [Result error: (LiquidError fromList: all)]
 
   /// Parse templates that can `render` each other, by their names. The errors

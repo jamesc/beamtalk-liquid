@@ -27,6 +27,15 @@ TestCase subclass: PiecesTest
     self assert: (PiecesTest join: t shell around: parts) equals: (t render: vars) unwrap
 
   // ---- the shell
+  testATemplateIsThereAtOnceHoweverOftenOthersAreInIt =>
+    // Each of 60 renders the next twice: its text alone would be 2^60 pieces.
+    sources := (1 to: 59)
+      inject: #{"t60" => "x"}
+      into: [:all :i | all at: "t{i}" put: "\{% render 't{i + 1}' %}\{% render 't{i + 1}' %}"]
+    set := (Liquid parseAll: sources options: #{}) unwrap
+    self assert: (set at: "t1") name equals: "t1"
+    self assert: (set at: "t58") shell equals: #("xxxx")
+
   testTextOnly =>
     t := PiecesTest template: "a\{% comment %}x\{% endcomment %}b\{% raw %}\{\{ c }}\{% endraw %}"
     self assert: t shell equals: #("ab\{\{ c }}")

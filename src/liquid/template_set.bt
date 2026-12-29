@@ -15,4 +15,4 @@ typed Value subclass: TemplateSet
     nodes := self.templates
       at: name
       ifAbsent: [Error signal: "No template '{name}', only: {self names join: ", "}"]
-    Template nodes: nodes name: name templates: self.templates
+    Template new: #{#name => name, #nodes => nodes, #templates => self.templates}

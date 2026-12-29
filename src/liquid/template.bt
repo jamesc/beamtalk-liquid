@@ -12,19 +12,6 @@ typed Value subclass: Template
   field: nodes :: List(AstNode) = #()
   /// What `render` can name.
   field: templates :: Dictionary(String, List(AstNode)) = #{}
-  /// The fixed text around the parts: one more than there are parts. It is
-  /// the same whatever is rendered.
-  field: shell :: List(String) = #("")
-
-  class nodes: nodes :: List(AstNode)
-      name: name :: String
-      templates: templates :: Dictionary(String, List(AstNode)) -> Template =>
-    Template new: #{
-      #name => name,
-      #nodes => nodes,
-      #templates => templates,
-      #shell => (LiquidPieces shellOf: nodes templates: templates)
-    }
 
   /// Render with `vars`. Undefined variables render as empty text.
   render: vars :: Dictionary -> Result(String, LiquidError) =>
@@ -38,6 +25,11 @@ typed Value subclass: Template
     wrong isNil ifFalse: [^Result error: wrong]
     {text, errs} := Renderer renderAll: self.nodes scope: (self scopeOf: vars options: opts)
     errs isEmpty ifTrue: [Result ok: text] ifFalse: [Result error: (self errorOf: errs)]
+
+  /// The fixed text around the parts: one more than there are parts. It follows
+  /// from the template alone, so it is the same whatever is rendered.
+  shell -> List(String) =>
+    LiquidPieces shellOf: self.nodes templates: self.templates
 
   /// What stands between the texts of `shell`: a String for each output and
   /// tag at the top level, and for a `for` a list with an entry for each item.
