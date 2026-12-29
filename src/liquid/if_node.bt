@@ -9,7 +9,14 @@
 typed AstNode subclass: IfNode
   field: negate :: Boolean = false
   field: branches :: List = #()
-  field: elseBody :: List = #()
+  field: elseBody :: List(AstNode) = #()
+
+  children -> List(AstNode) =>
+    bodies := self.branches flatMap: [:branch :: Tuple |
+      {_, body} := branch
+      body
+    ]
+    bodies ++ self.elseBody
 
   render: scope :: Scope -> Tuple =>
     errs := #()

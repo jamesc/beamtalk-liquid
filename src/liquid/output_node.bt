@@ -4,8 +4,8 @@
 /// OutputNode — `{{ expr | filters }}`.
 ///
 /// The value is converted to text and emitted as is. It is never scanned
-/// again for template markup. In a template for HTML (`isEscaped`) it is escaped first, unless
-/// its last filter is `raw`.
+/// again for template markup. In a template for HTML (`isEscaped`) it is escaped after the last
+/// filter, unless that is `raw`.
 typed AstNode subclass: OutputNode
   field: expr :: Expr = Literal new
   field: isEscaped :: Boolean = false

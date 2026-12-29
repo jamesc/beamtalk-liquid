@@ -8,7 +8,9 @@
 typed Value subclass: Scope
   field: vars :: Dictionary = #{}
   field: strict :: Boolean = false
+  /// The nodes of the templates that `render` can name.
+  field: templates :: Dictionary(String, List(AstNode)) = #{}
 
   /// A copy with `name` bound to `value`.
   bind: name :: String to: value :: Object | Nil -> Scope =>
-    Scope new: #{#vars => (self.vars at: name put: value), #strict => self.strict}
+    self withVars: (self.vars at: name put: value)
