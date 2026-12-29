@@ -137,26 +137,34 @@ wherever it comes from: literals, filter arguments and lists too.
   anything after it is a parse error. Without the mode there is no such filter.
 - **A value is escaped once**, after its last filter. So `escape` changes nothing,
   also not in the middle: `{{ x | escape | truncate: 9 }}` cuts the text and
-  then escapes it. Only before a `raw` does it work as in plain text.
+  then escapes it.
+- **With `raw`, put `escape` directly before it** if the value isn't HTML: there it
+  works as in plain text, and what a later filter adds is not escaped, such as
+  `x` in `{{ y | escape | default: x | raw }}`.
+- To put markup between the entries of a list, use a `for`
+  (`{% for x in xs %}{{ x }}<br>{% endfor %}`), not `join` and `raw`, which would
+  leave the entries unescaped.
 - A value that looks escaped is text like any other: `&amp;` shows as `&amp;`.
 - The text of the template itself, and what is in `{% raw %}`, stays as it is.
 
 **What escaping doesn't cover.** It makes a value safe as text between tags and
 in an attribute with quotes. It doesn't help
 
-- in an address: `href="{{ url }}"` with `javascript:...` still runs. Check that
+- in an address (`href`, `src`, `action`, `formaction` and the like):
+  `href="{{ url }}"` with `javascript:...` still runs. Check that
   an address begins with `https://` or `http://` before you hand it over, and
   encode what goes into its query;
 - in `<script>` and `<style>`, in `style="..."`, and in `onclick="..."` and the
   like, where the browser reads the value as code. Put it into a `data-`
-  attribute instead;
+  attribute instead, and let the script use it as text, not as HTML;
+- in `srcdoc="..."`, which the browser reads as a page of its own;
 - in an attribute without quotes, where a space ends the value: write
   `class="{{ x }}"`, not `class={{ x }}`;
 - as the name of a tag or an attribute, or in an HTML comment;
 - against characters that turn the direction of the text (such as U+202E),
   which can make a line look like another.
 
-An error can have a value in its `detail`, so escape that too before you show it.
+Serve the page as UTF-8. An error can have a value in its `detail`, so escape that too before you show it.
 
 ### Strict variables
 
