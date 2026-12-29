@@ -23,10 +23,10 @@ liquid = { git = "https://github.com/jamesc/beamtalk-liquid", tag = "v0.1.0" }
 // => Result ok: "Hello FIX IT"
 ```
 
-- `Liquid parse: source :: String` returns `Result(Template, LiquidError)`.
+- `Liquid parse: source :: String` returns `Result(LiquidTemplate, LiquidError)`.
   Parse once, render many times.
-- `Template render: vars :: Dictionary` returns `Result(String, LiquidError)`.
-- `Template render: vars options: #{#strictVariables => true}` records
+- `LiquidTemplate render: vars :: Dictionary` returns `Result(String, LiquidError)`.
+- `LiquidTemplate render: vars options: #{#strictVariables => true}` records
   undefined variables as errors (see [Strict variables](#strict-variables)).
   Unknown option keys and non-Boolean values are errors.
 
@@ -40,6 +40,15 @@ Variable maps use **string keys** (`#{"issue" => ...}`), as produced by
 
 In Beamtalk source, write template braces as `\{\{ x }}` and `\{% if x %}`:
 `{` starts string interpolation in a Beamtalk string literal.
+
+### The interface
+
+Four classes: `Liquid`, `LiquidTemplate`, `LiquidTemplateSet` and `LiquidError`. What
+this README says about them stays as it is until the changelog says otherwise.
+
+All other classes are `internal`: the compiler refuses them in another package,
+and they can change at any time. That goes for what is in `LiquidTemplate nodes` and in
+the `templates` of both, too: a field can't be `internal`, but these are for liquid itself.
 
 ## Supported subset
 
@@ -141,9 +150,9 @@ set := (Liquid parseAll: #{
   A value is a literal or a path, without filters.
 - **The names are those in the set** that the program gives. A template can't read
   a file, and the name is always in quotes, never a variable.
-- **`Liquid parseAll: options:`** returns `Result(TemplateSet, LiquidError)`; the
+- **`Liquid parseAll: options:`** returns `Result(LiquidTemplateSet, LiquidError)`; the
   options are those of `parse:options:`, for all of the set. `set at: name` is a
-  `Template`. Get it once and keep it.
+  `LiquidTemplate`. Get it once and keep it.
 - **All mistakes are found at parsing.** A name that is not there is an
   `#unknown_template` error. Templates that render each other in a circle are a
   `#cycle` error that says which (`a -> b -> a`), also if an `if` would end it.
@@ -164,9 +173,10 @@ t parts: #{"name" => "A", "xs" => #(1, 2)}
 // => Result ok: #("A", #("<li>1</li>", "<li>2</li>"))
 ```
 
-- **`Template shell`** takes no variables, so it is the same for every render. It has one text more than there are parts, `""` where two
+- **`LiquidTemplate shell`** takes no variables, so it is the same for every render.
+  It has one text more than there are parts, `""` where two
   parts touch or one is at an end.
-- **`Template parts: vars`** (and `parts: vars options: opts`) has one part for each
+- **`LiquidTemplate parts: vars`** (and `parts: vars options: opts`) has one part for each
   output and each tag at the top level, always at the same place. An `if` or
   `unless` is a String, `""` if nothing in it is taken. A `for` is always a list
   with one String for each item; with nothing to go through it is a list with its
@@ -260,7 +270,7 @@ Callers that only care about one error can ignore the list.
 
 ### Nesting limit
 
-`if`, `unless` and `for` blocks may nest **100 levels deep** (`Parser maxDepth`).
+`if`, `unless` and `for` blocks may nest **100 levels deep**.
 The parser is recursive, so the limit bounds its stack use on hostile input.
 A block opened at depth 101 fails the parse with a single `#nesting` error,
 `Nesting too deep (limit 100)`, positioned at that opener's line and column.
@@ -268,8 +278,8 @@ Parsing stops there: ancestors are not reported as unclosed. Siblings do not
 accumulate depth, so any number of blocks side by side is fine.
 
 Expressions recurse too (once per `and` / `or`, per `[` subscript and per
-filter), so a single `{{ }}` or `{% %}` markup may hold at most **1000 tokens**
-(`Parser maxTokens`). A longer one fails the parse with one `#limit` error,
+filter), so a single `{{ }}` or `{% %}` markup may hold at most **1000 tokens**.
+A longer one fails the parse with one `#limit` error,
 `Expression too long (limit 1000 tokens)`, at the markup's line and column.
 Real templates use tens of tokens per markup.
 

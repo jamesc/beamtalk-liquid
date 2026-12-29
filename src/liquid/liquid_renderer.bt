@@ -1,15 +1,15 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// Renderer — shared rendering helpers: node lists, truthiness, lookup and
+/// LiquidRenderer — shared rendering helpers: node lists, truthiness, lookup and
 /// value-to-text conversion.
-typed Object subclass: Renderer
+internal typed Object subclass: LiquidRenderer
 
   /// Render nodes in order. Returns `{text, errors}`.
-  class renderAll: nodes :: List scope: scope :: Scope -> Tuple =>
+  class renderAll: nodes :: List scope: scope :: LiquidScope -> Tuple =>
     pieces := #()
     errChunks := #()
-    nodes do: [:node :: AstNode |
+    nodes do: [:node :: LiquidAstNode |
       {text, nodeErrs} := node render: scope
       pieces := pieces addFirst: text
       nodeErrs isEmpty ifFalse: [errChunks := errChunks addFirst: nodeErrs]

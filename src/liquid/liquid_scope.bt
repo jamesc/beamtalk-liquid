@@ -1,16 +1,16 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// Scope — the variables visible while rendering, plus the render options.
+/// LiquidScope — the variables visible while rendering, plus the render options.
 ///
 /// A `for` body renders in a child scope that binds the loop variable and
 /// `forloop`. Scopes are immutable; binding returns a new one.
-typed Value subclass: Scope
+internal typed Value subclass: LiquidScope
   field: vars :: Dictionary = #{}
   field: strict :: Boolean = false
   /// The nodes of the templates that `render` can name.
-  field: templates :: Dictionary(String, List(AstNode)) = #{}
+  field: templates :: Dictionary(String, List(LiquidAstNode)) = #{}
 
   /// A copy with `name` bound to `value`.
-  bind: name :: String to: value :: Object | Nil -> Scope =>
+  bind: name :: String to: value :: Object | Nil -> LiquidScope =>
     self withVars: (self.vars at: name put: value)

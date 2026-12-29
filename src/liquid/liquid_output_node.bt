@@ -1,16 +1,18 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// OutputNode — `{{ expr | filters }}`.
+/// LiquidOutputNode — `{{ expr | filters }}`.
 ///
 /// The value is converted to text and emitted as is. It is never scanned
 /// again for template markup. In a template for HTML (`isEscaped`) it is escaped after the last
 /// filter, unless that is `raw`.
-typed AstNode subclass: OutputNode
-  field: expr :: Expr = Literal new
+internal typed LiquidAstNode subclass: LiquidOutputNode
+  field: expr :: LiquidExpr = LiquidLiteral new
   field: isEscaped :: Boolean = false
 
-  render: scope :: Scope -> Tuple =>
+  render: scope :: LiquidScope -> Tuple =>
     {value, errs} := self.expr eval: scope
-    text := self.isEscaped ifTrue: [Filters escape: value] ifFalse: [Renderer stringify: value]
+    text := self.isEscaped
+      ifTrue: [LiquidFilters escape: value]
+      ifFalse: [LiquidRenderer stringify: value]
     {text, errs}

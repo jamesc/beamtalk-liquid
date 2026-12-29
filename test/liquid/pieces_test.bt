@@ -4,9 +4,10 @@
 /// `shell` and `parts:`: a template in pieces.
 TestCase subclass: PiecesTest
 
-  class template: source :: String -> Template => (Liquid parse: source) unwrap
+  class template: source :: String -> LiquidTemplate =>
+    (Liquid parse: source) unwrap
 
-  class page: sources :: Dictionary -> Template =>
+  class page: sources :: Dictionary -> LiquidTemplate =>
     (Liquid parseAll: sources options: #{#html => true}) unwrap at: "page"
 
   /// The pieces put together as `LivePage join:around:` does.
@@ -21,7 +22,7 @@ TestCase subclass: PiecesTest
     shell first ++ (pairs join: "")
 
   /// That the pieces of `t` fit each other and are what `render:` answers.
-  check: t :: Template vars: vars :: Dictionary =>
+  check: t :: LiquidTemplate vars: vars :: Dictionary =>
     parts := (t parts: vars) unwrap
     self assert: t shell size equals: parts size + 1
     self assert: (PiecesTest join: t shell around: parts) equals: (t render: vars) unwrap

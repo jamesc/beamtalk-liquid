@@ -3,13 +3,13 @@
 
 TestCase subclass: LexerTest
 
-  /// Segment kinds for a source.
+  /// LiquidSegment kinds for a source.
   class kinds: source :: String -> List =>
-    {segs, _errs} := Lexer tokenize: source
-    segs collect: [:s :: Segment | s kind]
+    {segs, _errs} := LiquidLexer tokenize: source
+    segs collect: [:s :: LiquidSegment | s kind]
 
   testPlainText =>
-    {segs, errs} := Lexer tokenize: "hello"
+    {segs, errs} := LiquidLexer tokenize: "hello"
     self assert: segs size equals: 1
     self assert: segs first text equals: "hello"
     self assert: errs isEmpty
@@ -20,65 +20,65 @@ TestCase subclass: LexerTest
       equals: #(#text, #output, #text, #tag, #text)
 
   testTokensOfOutput =>
-    {segs, _errs} := Lexer tokenize: "\{\{ a.b | f: 1, ""s"" }}"
-    values := segs first tokens collect: [:t :: Token | t value]
+    {segs, _errs} := LiquidLexer tokenize: "\{\{ a.b | f: 1, ""s"" }}"
+    values := segs first tokens collect: [:t :: LiquidToken | t value]
     self assert: values equals: #("a", ".", "b", "|", "f", ":", 1, ",", "s")
 
   testFloatNeedsDigitAfterDot =>
-    {segs, _errs} := Lexer tokenize: "\{\{ 1.5 }}"
+    {segs, _errs} := LiquidLexer tokenize: "\{\{ 1.5 }}"
     self assert: segs first tokens first value equals: 1.5
-    {segs2, _errs2} := Lexer tokenize: "\{\{ 1.x }}"
-    self assert: (segs2 first tokens collect: [:t :: Token | t value]) equals: #(1, ".", "x")
+    {segs2, _errs2} := LiquidLexer tokenize: "\{\{ 1.x }}"
+    self assert: (segs2 first tokens collect: [:t :: LiquidToken | t value]) equals: #(1, ".", "x")
 
   testNegativeNumber =>
-    {segs, _errs} := Lexer tokenize: "\{\{ -3 }}"
+    {segs, _errs} := LiquidLexer tokenize: "\{\{ -3 }}"
     self assert: segs first tokens first value equals: -3
 
   testStringsHaveNoEscapes =>
-    {segs, _errs} := Lexer tokenize: "\{\{ 'a\\n' }}"
+    {segs, _errs} := LiquidLexer tokenize: "\{\{ 'a\\n' }}"
     self assert: segs first tokens first value equals: "a\\n"
 
   testSingleAndDoubleQuotes =>
-    {segs, _errs} := Lexer tokenize: "\{\{ 'x' }}\{\{ ""y"" }}"
-    self assert: (segs collect: [:s :: Segment | s tokens first value]) equals: #("x", "y")
+    {segs, _errs} := LiquidLexer tokenize: "\{\{ 'x' }}\{\{ ""y"" }}"
+    self assert: (segs collect: [:s :: LiquidSegment | s tokens first value]) equals: #("x", "y")
 
   testBraceInsideStringDoesNotClose =>
-    {segs, _errs} := Lexer tokenize: "\{\{ ""}}"" }}"
+    {segs, _errs} := LiquidLexer tokenize: "\{\{ ""}}"" }}"
     self assert: segs first tokens first value equals: "}}"
 
   testOperators =>
-    {segs, _errs} := Lexer tokenize: "\{% if a == b != c <> d <= e >= f < g > h %}"
-    ops := (segs first tokens select: [:t :: Token | t kind =:= #op])
-      collect: [:t :: Token | t value]
+    {segs, _errs} := LiquidLexer tokenize: "\{% if a == b != c <> d <= e >= f < g > h %}"
+    ops := (segs first tokens select: [:t :: LiquidToken | t kind =:= #op])
+      collect: [:t :: LiquidToken | t value]
     self assert: ops equals: #("==", "!=", "<>", "<=", ">=", "<", ">")
 
   testPositionsAreLineAndColumn =>
-    {segs, _errs} := Lexer tokenize: "ab\n  \{\{ x }}"
+    {segs, _errs} := LiquidLexer tokenize: "ab\n  \{\{ x }}"
     self assert: segs last line equals: 2
     self assert: segs last column equals: 3
     self assert: segs last tokens first line equals: 2
     self assert: segs last tokens first column equals: 6
 
   testColumnsCountCodepointsNotBytes =>
-    {segs, _errs} := Lexer tokenize: "日本語\{\{ x }}"
+    {segs, _errs} := LiquidLexer tokenize: "日本語\{\{ x }}"
     self assert: segs last column equals: 4
-    {segs2, _errs2} := Lexer tokenize: "😀😀\{\{ x }}"
+    {segs2, _errs2} := LiquidLexer tokenize: "😀😀\{\{ x }}"
     self assert: segs2 last column equals: 3
 
   testUnterminatedOutputIsError =>
-    {_segs, errs} := Lexer tokenize: "a\n\{\{ x"
+    {_segs, errs} := LiquidLexer tokenize: "a\n\{\{ x"
     self assert: errs size equals: 1
     self assert: errs first line equals: 2
     self assert: errs first column equals: 1
     self assert: errs first detail equals: "Tag or Object not properly terminated"
 
   testUnterminatedStringIsError =>
-    {_segs, errs} := Lexer tokenize: "\{\{ ""abc }}"
+    {_segs, errs} := LiquidLexer tokenize: "\{\{ ""abc }}"
     self assert: errs size equals: 1
     self assert: (errs first detail includesSubstring: "not terminated")
 
   testUnexpectedCharacterThenContinues =>
-    {segs, errs} := Lexer tokenize: "\{\{ a ; b }}after"
+    {segs, errs} := LiquidLexer tokenize: "\{\{ a ; b }}after"
     self assert: errs size equals: 1
     self assert: errs first column equals: 6
     self assert: errs first detail equals: "Unexpected character ';'"
@@ -86,52 +86,54 @@ TestCase subclass: LexerTest
 
   // Whitespace control, closing side (Solid's own test: renders `yo`).
   testClosingDashTrimsFollowingWhitespaceIncludingNewlines =>
-    {segs, _errs} := Lexer tokenize: "\{\{ a -}}  \n\t b"
+    {segs, _errs} := LiquidLexer tokenize: "\{\{ a -}}  \n\t b"
     self assert: segs last text equals: "b"
 
   // Leading side (Liquid docs): `{%-` / `{{-` trims whitespace before.
   testOpeningDashTrimsPrecedingWhitespace =>
-    {segs, _errs} := Lexer tokenize: "a  \n \{\{- x }}"
+    {segs, _errs} := LiquidLexer tokenize: "a  \n \{\{- x }}"
     self assert: segs first text equals: "a"
 
   testBothSides =>
-    {segs, _errs} := Lexer tokenize: "a \{%- if x -%} b"
-    self assert: (segs collect: [:s :: Segment | s kind]) equals: #(#text, #tag, #text)
+    {segs, _errs} := LiquidLexer tokenize: "a \{%- if x -%} b"
+    self assert: (segs collect: [:s :: LiquidSegment | s kind]) equals: #(#text, #tag, #text)
     self assert: segs first text equals: "a"
     self assert: segs last text equals: "b"
 
   testTrimmedTextVanishes =>
-    {segs, _errs} := Lexer tokenize: "\{\{ a -}}   \{\{ b }}"
+    {segs, _errs} := LiquidLexer tokenize: "\{\{ a -}}   \{\{ b }}"
     self assert: segs size equals: 2
 
   testDashWithoutTrimKeepsWhitespace =>
-    {segs, _errs} := Lexer tokenize: "a \{\{ x }} b"
+    {segs, _errs} := LiquidLexer tokenize: "a \{\{ x }} b"
     self assert: segs first text equals: "a "
     self assert: segs last text equals: " b"
 
   testRawBodyIsLiteral =>
-    {segs, _errs} := Lexer tokenize: "\{% raw %}\{\{ x }} \{% if %}\{% endraw %}!"
-    self assert: (segs collect: [:s :: Segment | s text]) equals: #("\{\{ x }} \{% if %}", "!")
+    {segs, _errs} := LiquidLexer tokenize: "\{% raw %}\{\{ x }} \{% if %}\{% endraw %}!"
+    self
+      assert: (segs collect: [:s :: LiquidSegment | s text])
+      equals: #("\{\{ x }} \{% if %}", "!")
 
   testRawTrimmedByDash =>
-    {segs, _errs} := Lexer tokenize: "\{% raw -%}  body  \{%- endraw %}"
+    {segs, _errs} := LiquidLexer tokenize: "\{% raw -%}  body  \{%- endraw %}"
     self assert: segs first text equals: "body"
 
   testUnterminatedRawIsErrorWithPosition =>
-    {_segs, errs} := Lexer tokenize: "x\n\{% raw %}never"
+    {_segs, errs} := LiquidLexer tokenize: "x\n\{% raw %}never"
     self assert: errs size equals: 1
     self assert: errs first line equals: 2
     self assert: errs first column equals: 1
     self assert: errs first detail equals: "Raw tag not terminated"
 
   testCommentIsSkippedAndMalformedMarkupInsideIsFine =>
-    {segs, errs} := Lexer
+    {segs, errs} := LiquidLexer
       tokenize: "a\{% comment %} \{% if \{\{ ""unterminated ; \{% endcomment %}b"
     self assert: errs isEmpty
-    self assert: (segs collect: [:s :: Segment | s text]) equals: #("a", "b")
+    self assert: (segs collect: [:s :: LiquidSegment | s text]) equals: #("a", "b")
 
   testUnterminatedCommentIsErrorWithPosition =>
-    {_segs, errs} := Lexer tokenize: "\{% comment %}abc"
+    {_segs, errs} := LiquidLexer tokenize: "\{% comment %}abc"
     self assert: errs first detail equals: "Comment tag not terminated"
     self assert: errs first line equals: 1
     self assert: errs first column equals: 1
@@ -141,7 +143,7 @@ TestCase subclass: LexerTest
   testLargeTemplateLexesInLinearTime =>
     source := ("ab \{\{ x }} cd \{% if y %}z\{% endif %}\n") repeat: 6000
     start := (Time monotonic: #millisecond)
-    {segs, errs} := Lexer tokenize: source
+    {segs, errs} := LiquidLexer tokenize: source
     self assert: errs isEmpty
     self assert: (segs size > 24000)
     self assert: (((Time monotonic: #millisecond) - start) < 30000)

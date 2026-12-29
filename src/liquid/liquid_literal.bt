@@ -1,0 +1,9 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// LiquidLiteral — a constant expression: string, number, `true`, `false`, `nil`.
+internal typed LiquidExpr subclass: LiquidLiteral
+  field: value :: Object | Nil = nil
+
+  /// Evaluate: `{value, errors}`.
+  eval: _scope :: LiquidScope -> Tuple => {self.value, #()}

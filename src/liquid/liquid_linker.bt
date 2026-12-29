@@ -5,15 +5,15 @@
 ///
 /// The name in a `render` tag is always a literal, so a name that doesn't exist, a circle and too
 /// deep a nesting are all known once the templates of a set are parsed.
-typed Object subclass: LiquidLinker
+internal typed Object subclass: LiquidLinker
 
   /// How many templates may be inside each other, counting the outermost.
   class maxDepth -> Integer => 100
 
   /// Every error in `templates` (their nodes by their names), each with its template.
-  class check: templates :: Dictionary(String, List(AstNode)) -> List(LiquidError) =>
+  class check: templates :: Dictionary(String, List(LiquidAstNode)) -> List(LiquidError) =>
     names := templates keys sort
-    links :: Dictionary(String, List(RenderNode)) := #{}
+    links :: Dictionary(String, List(LiquidRenderNode)) := #{}
     names do: [:n :: String | links := links at: n put: (self rendersIn: (templates at: n))]
     unknown := names flatMap: [:n :: String |
       (self unknownIn: (links at: n) of: names) collect: [:e :: LiquidError | e in: n]
@@ -25,17 +25,18 @@ typed Object subclass: LiquidLinker
     errs
 
   /// All `render` tags in `nodes`, also those in blocks.
-  class rendersIn: nodes :: List(AstNode) -> List(RenderNode) =>
-    nodes flatMap: [:node :: AstNode |
+  class rendersIn: nodes :: List(LiquidAstNode) -> List(LiquidRenderNode) =>
+    nodes flatMap: [:node :: LiquidAstNode |
       node match: [
-        r :: RenderNode -> #(r);
+        r :: LiquidRenderNode -> #(r);
         _ -> self rendersIn: node children
       ]
     ]
 
-  class unknownIn: renders :: List(RenderNode) of: names :: List(String) -> List(LiquidError) =>
-    renders reject: [:r :: RenderNode | names includes: r name]
-      |> collect: [:r :: RenderNode |
+  class unknownIn: renders :: List(LiquidRenderNode)
+      of: names :: List(String) -> List(LiquidError) =>
+    renders reject: [:r :: LiquidRenderNode | names includes: r name]
+      |> collect: [:r :: LiquidRenderNode |
         LiquidError
           kind: #unknown_template
           line: r line
@@ -47,14 +48,14 @@ typed Object subclass: LiquidLinker
   /// `{depths by name, errors}`, and so is what is returned.
   class visit: name :: String
       path: path :: List(String)
-      links: links :: Dictionary(String, List(RenderNode))
+      links: links :: Dictionary(String, List(LiquidRenderNode))
       seen: seen :: Tuple -> Tuple =>
     {known, _} := seen
     (known includesKey: name) ifTrue: [^seen]
     here := path add: name
     state := seen
     depth := 1
-    (links at: name) do: [:r :: RenderNode |
+    (links at: name) do: [:r :: LiquidRenderNode |
       (here includes: r name)
         ifTrue: [
           circle := (here dropWhile: [:n :: String | n =/= r name]) add: r name
@@ -88,7 +89,7 @@ typed Object subclass: LiquidLinker
     {depths, errs} := state
     {depths at: name put: depth, errs}
 
-  class fail: render :: RenderNode
+  class fail: render :: LiquidRenderNode
       in: name :: String
       kind: kind :: Symbol
       detail: detail :: String
