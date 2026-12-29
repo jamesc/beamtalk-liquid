@@ -4,7 +4,11 @@
 /// Template — a parsed template. Parse once with `Liquid parse:`, render
 /// many times.
 typed Value subclass: Template
+  /// Its name in a TemplateSet, or empty.
+  field: name :: String = ""
   field: nodes :: List(AstNode) = #()
+  /// What `render` can name.
+  field: templates :: Dictionary(String, List(AstNode)) = #{}
 
   /// Render with `vars`. Undefined variables render as empty text.
   render: vars :: Dictionary -> Result(String, LiquidError) =>
@@ -32,6 +36,7 @@ typed Value subclass: Template
         detail: "strictVariables must be a Boolean"
       )
     ]
-    scope := Scope new: #{#vars => vars, #strict => strict}
+    scope := Scope new: #{#vars => vars, #strict => strict, #templates => self.templates}
     {text, errs} := Renderer renderAll: self.nodes scope: scope
-    errs isEmpty ifTrue: [Result ok: text] ifFalse: [Result error: (LiquidError fromList: errs)]
+    errs isEmpty ifTrue: [^Result ok: text]
+    Result error: (LiquidError fromList: (errs collect: [:e :: LiquidError | e in: self.name]))

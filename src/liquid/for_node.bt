@@ -10,8 +10,8 @@ typed AstNode subclass: ForNode
   field: varName :: String = ""
   field: collection :: Expr = Literal new
   field: collectionText :: String = ""
-  field: body :: List = #()
-  field: elseBody :: List = #()
+  field: body :: List(AstNode) = #()
+  field: elseBody :: List(AstNode) = #()
 
   /// The items to iterate, as a list.
   class itemsOf: value :: Object | Nil -> List =>
@@ -21,6 +21,8 @@ typed AstNode subclass: ForNode
       map :: Dictionary -> map keys collect: [:k :: String | #(k, map at: k)];
       _ -> #(value)
     ]
+
+  children -> List(AstNode) => self.body ++ self.elseBody
 
   render: scope :: Scope -> Tuple =>
     {coll, errs} := self.collection eval: scope

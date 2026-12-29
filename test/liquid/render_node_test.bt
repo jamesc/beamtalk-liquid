@@ -1,0 +1,186 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// `render`: templates in templates.
+TestCase subclass: RenderNodeTest
+
+  class parse: sources :: Dictionary -> Result =>
+    Liquid parseAll: sources options: #{}
+
+  /// The template "page" of `sources`, rendered.
+  class page: sources :: Dictionary vars: vars :: Dictionary -> String =>
+    ((self parse: sources) andThen: [:set | (set at: "page") render: vars])
+      ifOk: [:t | t]
+      ifError: [:e | "ERROR " ++ e message]
+
+  class errorOf: sources :: Dictionary -> LiquidError =>
+    (self parse: sources) error
+
+  /// `n` templates, each of which renders the next.
+  class chain: n :: Integer -> Dictionary =>
+    (1 to: n - 1)
+      inject: #{"t{n}" => "end"}
+      into: [:all :i | all at: "t{i}" put: "\{% render 't{i + 1}' %}"]
+
+  // ---- rendering
+  testValuesAreHandedOver =>
+    sources := #{
+      "page" => "[\{% render 'box', title: task.name, n: 2, on: true %}]",
+      "box" => "\{\{ title }}/\{\{ n }}/\{\{ on }}"
+    }
+    self
+      assert: (RenderNodeTest page: sources vars: #{"task" => #{"name" => "A"}})
+      equals: "[A/2/true]"
+
+  testItSeesOnlyWhatIsHandedOver =>
+    sources := #{
+      "page" => "\{% for x in xs %}\{% render 'box' %}\{\{ x }}\{% endfor %}",
+      "box" => "(\{\{ x }}\{\{ y }}\{\{ forloop.index }})"
+    }
+    self
+      assert: (RenderNodeTest page: sources vars: #{"xs" => #(1, 2), "y" => "Y"})
+      equals: "()1()2"
+
+  testItDoesNotChangeWhatIsAround =>
+    sources := #{
+      "page" => "\{% render 'box', x: 'in' %}\{\{ x }}",
+      "box" => "\{% for x in x %}\{\{ x }}\{% endfor %}-"
+    }
+    self assert: (RenderNodeTest page: sources vars: #{"x" => "out"}) equals: "in-out"
+
+  testItCanBeNestedAndUsedTwice =>
+    sources := #{
+      "page" => "\{% render 'a', x: x %}\{% render 'b', x: 'B' %}",
+      "a" => "a\{% render 'b', x: x %}",
+      "b" => "<\{\{ x }}>"
+    }
+    self assert: (RenderNodeTest page: sources vars: #{"x" => 1}) equals: "a<1><B>"
+
+  testWhitespaceControl =>
+    sources := #{"page" => "a \{%- render 'b' -%} c", "b" => " b "}
+    self assert: (RenderNodeTest page: sources vars: #{}) equals: "a b c"
+
+  testAValueIsNotATemplate =>
+    sources := #{"page" => "\{% render 'b', x: x %}", "b" => "\{\{ x }}"}
+    self
+      assert: (RenderNodeTest page: sources vars: #{"x" => "\{% render 'b' %}"})
+      equals: "\{% render 'b' %}"
+
+  testHtmlIsForAllOfTheSetAndEscapedOnce =>
+    sources := #{
+      "page" => "\{% render 'b', x: x %}",
+      "b" => "\{% render 'c', y: x %}",
+      "c" => "\{\{ y }}"
+    }
+    set := (Liquid parseAll: sources options: #{#html => true}) unwrap
+    self assert: ((set at: "page") render: #{"x" => "<&"}) unwrap equals: "&lt;&amp;"
+
+  // ---- the set
+  testNames =>
+    set := (RenderNodeTest parse: #{"b" => "", "a" => ""}) unwrap
+    self assert: set names equals: #("a", "b")
+
+  testANameThatIsNotThereIsAnError =>
+    set := (RenderNodeTest parse: #{"b" => "", "a" => ""}) unwrap
+    said := [set at: "c"] on: Error do: [:e | e message]
+    self assert: (said includesSubstring: "No template 'c', only: a, b")
+
+  testOptionsAreChecked =>
+    self assert: (Liquid parseAll: #{} options: #{#nope => 1}) isError
+
+  // ---- mistakes in the tag
+  testMistakesInTheTag =>
+    say := [:tag :: String | (RenderNodeTest errorOf: #{"b" => "", "p" => tag}) detail]
+    self assert: (say value: "\{% render %}") equals: "Expected 'render ""<name>""'"
+    self assert: (say value: "\{% render b %}") equals: "Expected 'render ""<name>""'"
+    self assert: (say value: "\{% render 'b' x: 1 %}") equals: "Expected ',', got 'x'"
+    self assert: (say value: "\{% render 'b', %}") equals: "Expected '<name>: <value>' after ','"
+    self assert: (say value: "\{% render 'b', x %}") equals: "Expected '<name>: <value>' after ','"
+    self assert: (say value: "\{% render 'b', x: %}") equals: "Expression expected"
+    self assert: (say value: "\{% render 'b', x: y | upcase %}") equals: "Expected ',', got '|'"
+
+  // ---- names, circles, depth
+  testAnUnknownNameIsAnErrorEvenWhereItIsNotReached =>
+    e := RenderNodeTest errorOf: #{"page" => "x\n\{% if a %}\{% render 'nope' %}\{% endif %}"}
+    self assert: e kind equals: #unknown_template
+    self assert: e message equals: "unknown_template in 'page' at 2:11: Unknown template 'nope'"
+
+  testATemplateOnItsOwnHasNoOthers =>
+    e := (Liquid parse: "\{% render 'x' %}") error
+    self assert: e message equals: "unknown_template at 1:1: Unknown template 'x'"
+
+  testACircleIsAnError =>
+    e := RenderNodeTest errorOf: #{
+      "a" => "\{% render 'b' %}",
+      "b" => "\{% if x %}\{% render 'c' %}\{% endif %}",
+      "c" => "\{% for x in xs %}\{% else %}\{% render 'b' %}\{% endfor %}"
+    }
+    self assert: e count equals: 1
+    self assert: e kind equals: #cycle
+    self assert: e template equals: "c"
+    self assert: e detail equals: "Templates render each other in a circle: b -> c -> b"
+
+  testATemplateThatRendersItselfIsAnError =>
+    e := RenderNodeTest errorOf: #{"a" => "\{% render 'a' %}"}
+    self assert: e detail equals: "Templates render each other in a circle: a -> a"
+
+  testNestingAtTheLimit =>
+    self assert: LiquidLinker maxDepth equals: 100
+    set := (RenderNodeTest parse: (RenderNodeTest chain: 100)) unwrap
+    self assert: ((set at: "t1") render: #{}) unwrap equals: "end"
+
+  testNestingBeyondTheLimitIsOneError =>
+    e := RenderNodeTest errorOf: (RenderNodeTest chain: 150)
+    self assert: e count equals: 1
+    self assert: e kind equals: #nesting
+    self assert: e template equals: "t100"
+    self assert: e detail equals: "Templates nest too deep (limit 100)"
+
+  testNestingIsFoundFromTheMiddleToo =>
+    // "a" is looked at first and is deep in the chain that starts at "z".
+    sources := (RenderNodeTest chain: 100) at: "z" put: "\{% render 't1' %}"
+    e := RenderNodeTest errorOf: (sources at: "a" put: "\{% render 't50' %}")
+    self assert: e count equals: 1
+    self assert: e kind equals: #nesting
+    self assert: e template equals: "z"
+
+  testAVeryLongChainStopsAtTheLimit =>
+    e := RenderNodeTest errorOf: (RenderNodeTest chain: 5000)
+    self assert: e kind equals: #nesting
+    self assert: (e errors allSatisfy: [:x :: LiquidError | x kind =:= #nesting])
+
+  testManyWaysToTheSameTemplateAreLookedAtOnce =>
+    // Each of 60 renders the next twice: 2^60 ways, 60 templates.
+    sources := (1 to: 59)
+      inject: #{"t60" => ""}
+      into: [:all :i | all at: "t{i}" put: "\{% render 't{i + 1}' %}\{% render 't{i + 1}' %}"]
+    self assert: (RenderNodeTest parse: sources) isOk
+
+  // ---- where an error is
+  testMistakesOfAllTemplatesAreReported =>
+    e := RenderNodeTest errorOf: #{
+      "b" => "\n\{\{ }}",
+      "a" => "\{% if x %}",
+      "c" => "\{% render 'n' %}"
+    }
+    self assert: (e errors collect: [:x :: LiquidError | x template]) equals: #("a", "b", "c")
+    self assert: e message equals: "unclosed in 'a' at 1:1: Expected 'endif'"
+
+  testStrictErrorsNameTheirTemplate =>
+    set := (RenderNodeTest parse: #{
+      "page" => "\{\{ p }}\{% render 'a', x: q %}",
+      "a" => "\{\{ y }}\{% render 'b' %}",
+      "b" => "\{\{ z }}"
+    }
+    ) unwrap
+    e := ((set at: "page") render: #{} options: #{#strictVariables => true}) error
+    self
+      assert: (e errors collect: [:x :: LiquidError | "{x template}: {x detail}"])
+      equals: #(
+        "page: Undefined variable: p", "page: Undefined variable: q", "a: Undefined variable: y",
+        "b: Undefined variable: z"
+      )
+
+  testStrictHandedOverNilIsDefined =>
+    set := (RenderNodeTest parse: #{"p" => "\{% render 'a', x: nil %}", "a" => "\{\{ x }}"}) unwrap
+    self assert: ((set at: "p") render: #{} options: #{#strictVariables => true}) unwrap equals: ""

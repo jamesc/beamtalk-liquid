@@ -240,7 +240,15 @@ typed Object subclass: Parser
                               rest := afterFor
                               errs := errs ++ forErrs
                             ]
-                            ifFalse: [errs := errs ++ #(self unexpectedTag: seg name: name)]
+                            ifFalse: [
+                              name =:= "render"
+                                ifTrue: [
+                                  [nodes := nodes addFirst: (self renderNode: seg)]
+                                    on: Error
+                                    do: [:e | errs := errs ++ #(e reason)]
+                                ]
+                                ifFalse: [errs := errs ++ #(self unexpectedTag: seg name: name)]
+                            ]
                         ]
                     ]
                 ]
@@ -268,6 +276,29 @@ typed Object subclass: Parser
     rest isEmpty
       ifFalse: [self failAt: rest first message: "Unexpected '{rest first value}' in output"]
     OutputNode new: #{#expr => expr, #isEscaped => (html and: [isRaw not])}
+
+  /// `render 'name', x: value, y: value`.
+  class renderNode: seg :: Segment -> RenderNode =>
+    toks := seg tokens rest
+    (toks isNotEmpty and: [toks first kind =:= #string])
+      ifFalse: [self failSeg: seg message: "Expected 'render ""<name>""'"]
+    args := #()
+    rest := toks rest
+    [rest isNotEmpty] whileTrue: [
+      (rest first isOp: ",")
+        ifFalse: [self failAt: rest first message: "Expected ',', got '{rest first value}'"]
+      (rest size >= 3 and: [rest rest first kind =:= #ident and: [rest rest rest first isOp: ":"]])
+        ifFalse: [self failAt: rest first message: "Expected '<name>: <value>' after ','"]
+      {value, afterValue} := self primary: (rest drop: 3) seg: seg
+      args := args add: {rest rest first value displayString, value}
+      rest := afterValue
+    ]
+    RenderNode new: #{
+      #name => toks first value displayString,
+      #args => args,
+      #line => seg line,
+      #column => seg column
+    }
 
   /// `if` / `unless`. Returns `{node, rest, errors}`.
   class parseIf: seg :: Segment

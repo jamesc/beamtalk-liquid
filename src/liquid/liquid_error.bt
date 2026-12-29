@@ -4,7 +4,8 @@
 /// LiquidError — a tagged error returned in the `error` side of a `Result`.
 ///
 /// `kind` is one of `#lex`, `#parse`, `#unknown_tag`, `#unknown_filter`,
-/// `#unclosed`, `#undefined_variable` or `#render`. `line` and `column` are
+/// `#unclosed`, `#nesting`, `#limit`, `#unknown_template`, `#cycle`,
+/// `#undefined_variable` or `#render`. `line` and `column` are
 /// 1-based and count Unicode codepoints, not bytes.
 ///
 /// Parse and strict-render failures can carry several errors. A LiquidError
@@ -16,6 +17,8 @@ typed Value subclass: LiquidError
   field: column :: Integer = 1
   field: detail :: String = ""
   field: rest :: List(LiquidError) = #()
+  /// The name of the template it is in, or empty if that was parsed on its own.
+  field: template :: String = ""
 
   /// Build one error. `rest` starts empty.
   class kind: kind :: Symbol
@@ -36,5 +39,11 @@ typed Value subclass: LiquidError
   /// Number of errors carried.
   count -> Integer => 1 + self.rest size
 
-  /// "kind at line:column: detail"
-  message -> String => "{self.kind} at {self.line}:{self.column}: {self.detail}"
+  /// In the template `name`, unless it says already where it is.
+  in: name :: String -> LiquidError =>
+    self.template isEmpty ifTrue: [self withTemplate: name] ifFalse: [self]
+
+  /// "kind at line:column: detail", with the template after the kind if it has a name.
+  message -> String =>
+    place := self.template isEmpty ifTrue: [""] ifFalse: [" in '{self.template}'"]
+    "{self.kind}{place} at {self.line}:{self.column}: {self.detail}"

@@ -32,6 +32,8 @@ liquid = { git = "https://github.com/jamesc/beamtalk-liquid", tag = "v0.1.0" }
 
 - `Liquid parse: source options: #{#html => true}` parses a template for HTML
   (see [HTML](#html)).
+- `Liquid parseAll: sources options: #{}` parses templates that can use each
+  other (see [Templates in templates](#templates-in-templates)).
 
 Variable maps use **string keys** (`#{"issue" => ...}`), as produced by
 `asJson`. Symbol keys are not looked up.
@@ -47,7 +49,7 @@ In Beamtalk source, write template braces as `\{\{ x }}` and `\{% if x %}`:
 
 **Tags:** `if` / `elsif` / `else` / `endif`, `unless` / `elsif` / `else` /
 `endunless`, `for` / `else` / `endfor`, `comment` / `endcomment`,
-`raw` / `endraw`. Blocks nest.
+`raw` / `endraw`, `render`. Blocks nest.
 
 **Whitespace control:** `{%-` and `{{-` strip all whitespace (including
 newlines) before the tag; `-%}` and `-}}` strip all whitespace after it.
@@ -123,6 +125,32 @@ Choices made where the spec leaves room (listed in the PR for the owner):
   key order.
 - An empty list or map renders the `else` body.
 
+### Templates in templates
+
+```beamtalk
+set := (Liquid parseAll: #{
+  "page" => "\{% for t in tasks %}\{% render 'line', task: t, mark: '*' %}\{% endfor %}",
+  "line" => "\{\{ mark }} \{\{ task.title }}\n"
+} options: #{}) unwrap
+(set at: "page") render: #{"tasks" => #(#{"title" => "One"})}
+// => Result ok: "* One\n"
+```
+
+- **`{% render 'name', x: value %}`** renders the template `name` in its place. It
+  sees only what is handed over: neither the variables around it nor `forloop`.
+  A value is a literal or a path, without filters.
+- **The names are those in the set** that the program gives. A template can't read
+  a file, and the name is always in quotes, never a variable.
+- **`Liquid parseAll: options:`** returns `Result(TemplateSet, LiquidError)`; the
+  options are those of `parse:options:`, for all of the set. `set at: name` is a
+  `Template`. Get it once and keep it.
+- **All mistakes are found at parsing.** A name that is not there is an
+  `#unknown_template` error. Templates that render each other in a circle are a
+  `#cycle` error that says which (`a -> b -> a`), also if an `if` would end it.
+  More than 100 inside each other are a `#nesting` error.
+- An error says in which `template` it is, and `message` names it:
+  `parse in 'line' at 1:4: Expression expected`.
+
 ### HTML
 
 A template is for plain text unless it is parsed with `#{#html => true}`. Then
@@ -186,15 +214,17 @@ inside an untaken `if` branch is not reported. Filters such as
 
 | Field | Meaning |
 |---|---|
-| `kind` | `#lex`, `#parse`, `#unknown_tag`, `#unknown_filter`, `#unclosed`, `#nesting`, `#limit`, `#undefined_variable`, `#render` |
+| `kind` | `#lex`, `#parse`, `#unknown_tag`, `#unknown_filter`, `#unclosed`, `#nesting`, `#limit`, `#unknown_template`, `#cycle`, `#undefined_variable`, `#render` |
 | `line`, `column` | 1-based; **columns count Unicode codepoints**, not bytes |
+| `template` | the name of the template in its set, or `""` if it was parsed on its own |
 | `detail` | the message, e.g. `Expected 'endif'`, `Filter expected`, `Unknown tag 'x'` |
 
 Parse and strict-render failures can have several errors (Solid accumulates
 them and continues). **Choice:** a `LiquidError` describes the *first* error by
 source position in its own fields and also carries the others: `errors` returns
 every error (primary first, each a LiquidError), `count` their number, and
-`rest` the remaining ones. `message` renders `kind at line:column: detail`.
+`rest` the remaining ones. `message` renders `kind at line:column: detail`
+(`kind in 'template' at line:column: detail` in a set).
 Callers that only care about one error can ignore the list.
 
 ### Nesting limit
@@ -217,14 +247,16 @@ the next tag, so independent mistakes in one template are all reported.
 
 ## Known divergences from Liquid and Solid
 
-Not supported (deferred): `assign`, `capture`, `case`, `render` / `include`,
-`date`, counters, `tablerow`, `cycle`, `echo`, `for` parameters (`limit`,
+Not supported (deferred): `assign`, `capture`, `case`, `include`, `date`, counters, `tablerow`, `cycle`, `echo`, `for` parameters (`limit`,
 `offset`, `reversed`), `break` / `continue`, ranges (`(1..5)`), the `blank` and
 `empty` literals, `strict_filters`, and every filter not listed above. A tag
 such as `{% assign x = 1 %}` is an error (`#lex` for the `=`, or `#unknown_tag`).
 
 Behaviour that differs:
 
+- **`render`** takes only `name: value` arguments, not `with x as y` or
+  `for xs as x`, and needs a comma before each. Unknown names and circles are
+  errors at parsing; Liquid finds them while rendering.
 - **HTML mode and the filter `raw`** are not in Liquid or Solid, which leave it to
   each output to say `escape`.
 - **Unknown filters are a parse error** (`#unknown_filter`). Solid passes the

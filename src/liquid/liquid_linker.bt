@@ -1,0 +1,98 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// LiquidLinker — checks which templates render which, before anything is rendered.
+///
+/// The name in a `render` tag is always a literal, so a name that doesn't exist, a circle and too
+/// deep a nesting are all known once the templates of a set are parsed.
+typed Object subclass: LiquidLinker
+
+  /// How many templates may be inside each other, counting the outermost.
+  class maxDepth -> Integer => 100
+
+  /// Every error in `templates` (their nodes by their names), each with its template.
+  class check: templates :: Dictionary(String, List(AstNode)) -> List(LiquidError) =>
+    names := templates keys sort
+    links :: Dictionary(String, List(RenderNode)) := #{}
+    names do: [:n :: String | links := links at: n put: (self rendersIn: (templates at: n))]
+    unknown := names flatMap: [:n :: String |
+      (self unknownIn: (links at: n) of: names) collect: [:e :: LiquidError | e in: n]
+    ]
+    unknown isEmpty ifFalse: [^unknown]
+    seen := {#{}, #()}
+    names do: [:n :: String | seen := self visit: n path: #() links: links seen: seen]
+    {_depths, errs} := seen
+    errs
+
+  /// All `render` tags in `nodes`, also those in blocks.
+  class rendersIn: nodes :: List(AstNode) -> List(RenderNode) =>
+    nodes flatMap: [:node :: AstNode |
+      node match: [
+        r :: RenderNode -> #(r);
+        _ -> self rendersIn: node children
+      ]
+    ]
+
+  class unknownIn: renders :: List(RenderNode) of: names :: List(String) -> List(LiquidError) =>
+    renders reject: [:r :: RenderNode | names includes: r name]
+      |> collect: [:r :: RenderNode |
+        LiquidError
+          kind: #unknown_template
+          line: r line
+          column: r column
+          detail: "Unknown template '{r name}'"
+      ]
+
+  /// Finds how deep `name` nests, once for each template. `path` is what led to it. `seen` is
+  /// `{depths by name, errors}`, and so is what is returned.
+  class visit: name :: String
+      path: path :: List(String)
+      links: links :: Dictionary(String, List(RenderNode))
+      seen: seen :: Tuple -> Tuple =>
+    {known, _} := seen
+    (known includesKey: name) ifTrue: [^seen]
+    here := path add: name
+    state := seen
+    depth := 1
+    (links at: name) do: [:r :: RenderNode |
+      (here includes: r name)
+        ifTrue: [
+          circle := (here dropWhile: [:n :: String | n =/= r name]) add: r name
+          state := self
+            fail: r
+            in: name
+            kind: #cycle
+            detail: "Templates render each other in a circle: {circle join: " -> "}"
+            seen: state
+        ]
+        ifFalse: [
+          // Stops before it goes deeper than allowed, so a long chain can't use up the memory.
+          below := here size >= self maxDepth
+            ifTrue: [self maxDepth]
+            ifFalse: [
+              state := self visit: r name path: here links: links seen: state
+              {depths, _} := state
+              depths at: r name
+            ]
+          below =:= self maxDepth ifTrue: [
+            state := self
+              fail: r
+              in: name
+              kind: #nesting
+              detail: "Templates nest too deep (limit {self maxDepth})"
+              seen: state
+          ]
+          depth := depth max: below + 1
+        ]
+    ]
+    {depths, errs} := state
+    {depths at: name put: depth, errs}
+
+  class fail: render :: RenderNode
+      in: name :: String
+      kind: kind :: Symbol
+      detail: detail :: String
+      seen: seen :: Tuple -> Tuple =>
+    {depths, errs} := seen
+    err := LiquidError kind: kind line: render line column: render column detail: detail
+    {depths, errs ++ #(err in: name)}
