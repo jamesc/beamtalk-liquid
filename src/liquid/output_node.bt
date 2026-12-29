@@ -4,10 +4,13 @@
 /// OutputNode — `{{ expr | filters }}`.
 ///
 /// The value is converted to text and emitted as is. It is never scanned
-/// again for template markup.
+/// again for template markup. In a template for HTML (`isEscaped`) it is escaped first, unless
+/// its last filter is `raw`.
 typed AstNode subclass: OutputNode
   field: expr :: Expr = Literal new
+  field: isEscaped :: Boolean = false
 
   render: scope :: Scope -> Tuple =>
     {value, errs} := self.expr eval: scope
-    {Renderer stringify: value, errs}
+    text := self.isEscaped ifTrue: [Filters escape: value] ifFalse: [Renderer stringify: value]
+    {text, errs}

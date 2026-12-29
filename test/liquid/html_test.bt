@@ -1,0 +1,119 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// Templates for HTML: what is escaped, once, and what is not.
+TestCase subclass: HtmlTest
+
+  class html: source :: String vars: vars :: Dictionary -> String =>
+    (Liquid parse: source options: #{#html => true}) andThen: [:t | t render: vars]
+      |> ifOk: [:t | t] ifError: [:e | "ERROR " ++ e message]
+
+  class errorOf: source :: String -> LiquidError =>
+    (Liquid parse: source options: #{#html => true}) error
+
+  // ---- choosing the mode
+  testWithoutTheModeNothingIsEscaped =>
+    t := (Liquid parse: "\{\{ x }}") unwrap
+    self assert: (t render: #{"x" => "<b>"}) unwrap equals: "<b>"
+    off := (Liquid parse: "\{\{ x }}" options: #{#html => false}) unwrap
+    self assert: (off render: #{"x" => "<b>"}) unwrap equals: "<b>"
+
+  testUnknownOptionIsAnError =>
+    r := Liquid parse: "x" options: #{#htm => true}
+    self assert: r isError
+    self assert: r error detail equals: "Unknown parse option: htm"
+
+  testNonBooleanIsAnError =>
+    r := Liquid parse: "x" options: #{#html => "yes"}
+    self assert: r isError
+    self assert: r error detail equals: "html must be a Boolean"
+
+  // ---- what is escaped
+  testAllFiveCharactersAreEscaped =>
+    self
+      assert: (HtmlTest html: "\{\{ x }}" vars: #{"x" => "<a b=""c"" d='e'>&"})
+      equals: "&lt;a b=&quot;c&quot; d=&#39;e&#39;&gt;&amp;"
+
+  testTheTextOfTheTemplateIsNotEscaped =>
+    self
+      assert: (HtmlTest
+        html: "<p title=""\{\{ x }}"">\{% raw %}<i>\{\{ x }}</i>\{% endraw %}</p>"
+        vars: #{"x" => """>"}
+      )
+      equals: "<p title=""&quot;&gt;""><i>\{\{ x }}</i></p>"
+
+  testListsAndMapsAreEscaped =>
+    self assert: (HtmlTest html: "\{\{ x }}" vars: #{"x" => #("<", #(">"))}) equals: "&lt;&gt;"
+    shown := HtmlTest html: "\{\{ x }}" vars: #{"x" => #{"<k>" => "<v>"}}
+    self deny: (shown includesSubstring: "<")
+    self assert: (shown includesSubstring: "&lt;v&gt;")
+
+  testLiteralsAndArgumentsAreEscaped =>
+    self
+      assert: (HtmlTest html: "\{\{ '<' }}" vars: #{})
+      equals: "&lt;"
+    self
+      assert: (HtmlTest html: "\{\{ x | default: '<' }}" vars: #{})
+      equals: "&lt;"
+    self
+      assert: (HtmlTest html: "\{\{ x | join: '<br>' }}" vars: #{"x" => #("a", "b")})
+      equals: "a&lt;br&gt;b"
+
+  testBlocksEscapeToo =>
+    src := "\{% for x in xs %}\{% if x %}\{\{ x }}\{% else %}\{\{ y }}\{% endif %}\{% else %}\{\{ y }}\{% endfor %}"
+    self assert: (HtmlTest html: src vars: #{"xs" => #("<", false), "y" => "&"}) equals: "&lt;&amp;"
+    self assert: (HtmlTest html: src vars: #{"y" => "&"}) equals: "&amp;"
+
+  testUnlessAndElsifEscapeToo =>
+    src := "\{% unless a %}\{\{ x }}\{% elsif b %}\{\{ x }}\{% else %}\{\{ x }}\{% endunless %}"
+    self assert: (HtmlTest html: src vars: #{"x" => "<"}) equals: "&lt;"
+    self assert: (HtmlTest html: src vars: #{"a" => 1, "b" => 1, "x" => "<"}) equals: "&lt;"
+    self assert: (HtmlTest html: src vars: #{"a" => 1, "x" => "<"}) equals: "&lt;"
+
+  // ---- once
+  testEscapeDoesNotEscapeTwice =>
+    vars := #{"x" => "a & b"}
+    self assert: (HtmlTest html: "\{\{ x | escape }}" vars: vars) equals: "a &amp; b"
+    self assert: (HtmlTest html: "\{\{ x | escape | escape }}" vars: vars) equals: "a &amp; b"
+
+  testAFilterAfterEscapeSeesTheValueItself =>
+    vars := #{"x" => "a & b"}
+    self
+      assert: (HtmlTest html: "\{\{ x | escape | upcase }}" vars: vars)
+      equals: "A &amp; B"
+    self
+      assert: (HtmlTest html: "\{\{ x | escape | truncate: 3, '' }}" vars: vars)
+      equals: "a &amp;"
+
+  testTextThatLooksEscapedIsText =>
+    self assert: (HtmlTest html: "\{\{ x }}" vars: #{"x" => "&amp;"}) equals: "&amp;amp;"
+
+  // ---- raw
+  testRawIsNotEscaped =>
+    self
+      assert: (HtmlTest html: "\{\{ x | raw }}" vars: #{"x" => "<b>&amp;</b>"})
+      equals: "<b>&amp;</b>"
+    self
+      assert: (HtmlTest html: "\{\{ x | strip | raw }}" vars: #{"x" => " <b> "})
+      equals: "<b>"
+    self
+      assert: (HtmlTest html: "\{\{ x | escape | raw }}" vars: #{"x" => "<b>"})
+      equals: "&lt;b&gt;"
+
+  testRawMustBeTheLastFilter =>
+    e := HtmlTest errorOf: "\{\{ x | raw | upcase }}"
+    self assert: e kind equals: #parse
+    self assert: e detail equals: "'raw' must be the last filter"
+    self assert: e column equals: 14
+    self assert: (HtmlTest errorOf: "\{\{ x | raw | escape }}") kind equals: #parse
+
+  testRawTakesNoArguments =>
+    self assert: (HtmlTest errorOf: "\{\{ x | raw: 1 }}") kind equals: #parse
+
+  testRawDoesNotExistWithoutTheMode =>
+    e := (Liquid parse: "\{\{ x | raw }}") error
+    self assert: e kind equals: #unknown_filter
+
+  testAnUnknownFilterIsStillAnError =>
+    self assert: (HtmlTest errorOf: "\{\{ x | nope }}") kind equals: #unknown_filter
+    self assert: (HtmlTest errorOf: "\{\{ x | escape: 1 }}") kind equals: #parse

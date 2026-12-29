@@ -30,6 +30,9 @@ liquid = { git = "https://github.com/jamesc/beamtalk-liquid", tag = "v0.1.0" }
   undefined variables as errors (see [Strict variables](#strict-variables)).
   Unknown option keys and non-Boolean values are errors.
 
+- `Liquid parse: source options: #{#html => true}` parses a template for HTML
+  (see [HTML](#html)).
+
 Variable maps use **string keys** (`#{"issue" => ...}`), as produced by
 `asJson`. Symbol keys are not looked up.
 
@@ -67,6 +70,7 @@ newlines) before the tag; `-%}` and `-}}` strip all whitespace after it.
 | `size` | length of a string (characters), list or map; `0` for anything else |
 | `first`, `last` | first / last element of a list or character of a string; `nil` otherwise |
 | `escape` | HTML-escapes `& < > " '` |
+| `raw` | only [for HTML](#html), as the last filter: the value is HTML already |
 
 Path helpers: `.size` works on lists, strings and maps (a real `size` key wins);
 `.first` / `.last` work on lists; list indexes are 0-based and `-1` counts from
@@ -118,6 +122,49 @@ Choices made where the spec leaves room (listed in the PR for the owner):
 - A map iterates `[key, value]` pairs (`pair[0]`, `pair[1]`), in the map's
   key order.
 - An empty list or map renders the `else` body.
+
+### HTML
+
+A template is for plain text unless it is parsed with `#{#html => true}`. Then
+every `{{ ... }}` in it is escaped (`& < > " '`), whatever the value is and
+wherever it comes from: literals, filter arguments and lists too.
+
+```liquid
+<p title="{{ note }}">{{ title | truncate: 40 }}</p>{{ body | raw }}
+```
+
+- **`raw` says that a value is finished HTML.** It must be the last filter;
+  anything after it is a parse error. Without the mode there is no such filter.
+- **A value is escaped once**, after its last filter. So `escape` changes nothing,
+  also not in the middle: `{{ x | escape | truncate: 9 }}` cuts the text and
+  then escapes it.
+- **With `raw`, put `escape` directly before it** if the value isn't HTML: there it
+  works as in plain text, and what a later filter adds is not escaped, such as
+  `x` in `{{ y | escape | default: x | raw }}`.
+- To put markup between the entries of a list, use a `for`
+  (`{% for x in xs %}{{ x }}<br>{% endfor %}`), not `join` and `raw`, which would
+  leave the entries unescaped.
+- A value that looks escaped is text like any other: `&amp;` shows as `&amp;`.
+- The text of the template itself, and what is in `{% raw %}`, stays as it is.
+
+**What escaping doesn't cover.** It makes a value safe as text between tags and
+in an attribute with quotes. It doesn't help
+
+- in an address (`href`, `src`, `action`, `formaction` and the like):
+  `href="{{ url }}"` with `javascript:...` still runs. Check that
+  an address begins with `https://` or `http://` before you hand it over, and
+  encode what goes into its query;
+- in `<script>` and `<style>`, in `style="..."`, and in `onclick="..."` and the
+  like, where the browser reads the value as code. Put it into a `data-`
+  attribute instead, and let the script use it as text, not as HTML;
+- in `srcdoc="..."`, which the browser reads as a page of its own;
+- in an attribute without quotes, where a space ends the value: write
+  `class="{{ x }}"`, not `class={{ x }}`;
+- as the name of a tag or an attribute, or in an HTML comment;
+- against characters that turn the direction of the text (such as U+202E),
+  which can make a line look like another.
+
+Serve the page as UTF-8. An error can have a value in its `detail`, so escape that too before you show it.
 
 ### Strict variables
 
@@ -178,6 +225,8 @@ such as `{% assign x = 1 %}` is an error (`#lex` for the `=`, or `#unknown_tag`)
 
 Behaviour that differs:
 
+- **HTML mode and the filter `raw`** are not in Liquid or Solid, which leave it to
+  each output to say `escape`.
 - **Unknown filters are a parse error** (`#unknown_filter`). Solid passes the
   value through unchanged unless `strict_filters` is set.
 - **Filter arity is checked at parse time** (`upcase: 1` is an error); Solid

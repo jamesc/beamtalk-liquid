@@ -17,11 +17,24 @@ typed Object subclass: Liquid
   /// returned LiquidError describes the first (by position) and
   /// `errors` lists them all.
   class parse: source :: String -> Result(Template, LiquidError) =>
+    self parse: source options: #{}
+
+  /// Parse with options. Supported: `#{#html => Boolean}`; when true, the
+  /// template is for HTML: each output is escaped unless its last filter is
+  /// `raw`.
+  class parse: source :: String options: opts :: Dictionary -> Result(Template, LiquidError) =>
+    unknown := opts keys reject: [:k :: Object | k =:= #html]
+    unknown isEmpty ifFalse: [^self refuse: "Unknown parse option: {unknown first}"]
+    html := opts at: #html ifAbsent: [false]
+    (html =:= true or: [html =:= false]) ifFalse: [^self refuse: "html must be a Boolean"]
     {segs, lexErrs} := Lexer tokenize: source
-    {nodes, parseErrs} := Parser parseAll: segs
+    {nodes, parseErrs} := Parser parseAll: segs html: html
     errs := (lexErrs ++ parseErrs) sort: [:a :: LiquidError :b :: LiquidError |
       a line < b line or: [a line =:= b line and: [a column <= b column]]
     ]
     errs isEmpty
       ifTrue: [Result ok: (Template new: #{#nodes => nodes})]
       ifFalse: [Result error: (LiquidError fromList: errs)]
+
+  class refuse: detail :: String -> Result(Template, LiquidError) =>
+    Result error: (LiquidError kind: #parse line: 1 column: 1 detail: detail)
