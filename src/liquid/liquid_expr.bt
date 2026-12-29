@@ -8,3 +8,6 @@ internal typed Value subclass: LiquidExpr
   /// Evaluate in `scope`. Returns `{value, errors}`; `errors` is a list of
   /// LiquidError (empty when everything resolved).
   eval: _scope :: LiquidScope -> Tuple => self subclassResponsibility
+
+  /// The variables in it, also those in a subscript.
+  refs -> List(LiquidVarRef) => #()

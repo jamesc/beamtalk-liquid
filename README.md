@@ -235,6 +235,28 @@ in an attribute with quotes. It doesn't help
 
 Serve the page as UTF-8. An error can have a value in its `detail`, so escape that too before you show it.
 
+### Which variables a template reads
+
+The compiler doesn't see a misspelt name in a template. A test can, without
+rendering every branch:
+
+```beamtalk
+testThePageGivesAllThatItsTemplateReads =>
+  self assert: (template missingIn: anExampleOfWhatThePageGives) equals: #()
+```
+
+- **`LiquidTemplate missingIn: vars`** lists what the template reads in any branch, also in
+  those that `vars` wouldn't take and in the templates that it renders, and `vars`
+  doesn't have. As in [strict mode](#strict-variables) a key with the value `nil` is there. The
+  example needs at least one entry in each list and something where a value can be
+  `nil`: what the template reads inside of an empty list or of `nil` counts as
+  missing. In a list every entry must have it.
+- **`LiquidTemplate reads`** lists all that it reads, as paths from the variables on.
+  Variables of a `for` and names of a `render` are followed: `t.title` in
+  `for t in tasks` is `tasks[].title`.
+- `line: note` says that the template `line` reads `note` but a `render` doesn't hand
+  it over. Hand over `note: nil` where there is none.
+
 ### Strict variables
 
 With `#{#strictVariables => true}`, a variable path that does not exist is

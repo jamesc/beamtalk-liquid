@@ -1,0 +1,99 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// `reads` and `missingIn:`: which variables a template reads.
+TestCase subclass: LiquidReadsTest
+
+  class template: source :: String -> LiquidTemplate =>
+    (Liquid parse: source) unwrap
+
+  class page: sources :: Dictionary -> LiquidTemplate =>
+    (Liquid parseAll: sources options: #{}) unwrap at: "page"
+
+  reads: source :: String are: paths :: List =>
+    self assert: (LiquidReadsTest template: source) reads equals: paths
+
+  // ---- reads
+  testNothing => self reads: "a \{\{ 'b' }}\{\{ 1 | default: 2 }}" are: #()
+
+  testOutputsWithFiltersAndArguments =>
+    self reads: "\{\{ b.c }}\{\{ a | default: d | upcase }}\{\{ a }}" are: #("a", "b.c", "d")
+
+  testConditionsAndEveryBranch =>
+    self
+      reads: "\{% if a and b == c %}\{\{ d }}\{% elsif e contains 'x' %}\{\{ f }}\{% else %}\{\{ g }}\{% endif %}\{% unless h %}\{\{ i }}\{% endunless %}"
+      are: #("a", "b", "c", "d", "e", "f", "g", "h", "i")
+
+  testIndexesAndSubscripts =>
+    self
+      reads: "\{\{ a[0].b }}\{\{ a['k'] }}\{\{ m[x.y].z }}"
+      are: #("a.k", "a[0].b", "m[].z", "x.y")
+
+  testALoopVariableIsAnEntryOfTheList =>
+    self
+      reads: "\{% for t in p.tasks %}\{\{ t.title }}\{% for l in t.lines %}\{\{ l }}\{\{ q }}\{% endfor %}\{% else %}\{\{ t }}\{% endfor %}"
+      are: #("p.tasks", "p.tasks[].lines", "p.tasks[].lines[]", "p.tasks[].title", "q", "t")
+
+  testForloopIsNotRead =>
+    self
+      reads: "\{% for x in xs %}\{\{ forloop.index }}\{% endfor %}\{\{ forloop.index }}"
+      are: #("forloop.index", "xs")
+
+  testWhatARenderHandsOver =>
+    t := LiquidReadsTest page: #{
+      "page" => "\{% for t in tasks %}\{% render 'line', task: t, mark: '*', n: forloop.index %}\{% endfor %}",
+      "line" => "\{\{ mark }}\{\{ n }}\{\{ task.title }}\{% if note %}\{\{ note.text }}\{% endif %}\{% render 'who', w: task.by %}",
+      "who" => "\{\{ w.name }}"
+    }
+    self
+      assert: t reads
+      equals: #(
+        "line: note", "line: note.text", "tasks", "tasks[]", "tasks[].by", "tasks[].by.name",
+        "tasks[].title"
+      )
+
+  // ---- missingIn:
+  testNothingIsMissing =>
+    t := LiquidReadsTest template: "\{\{ a }}\{% for x in xs %}\{\{ x.n }}\{\{ forloop.last }}\{% endfor %}\{\{ xs.size }}\{\{ xs.first.n }}\{\{ xs[-1].n }}"
+    self assert: (t missingIn: #{"a" => nil, "xs" => #(#{"n" => nil}, #{"n" => 2})}) equals: #()
+
+  testATypoInABranchThatIsNotTaken =>
+    t := LiquidReadsTest
+      template: "\{% if a %}\{\{ a.titel }}\{% endif %}\{% for x in xs %}\{\{ x.nme }}\{% endfor %}"
+    self
+      assert: (t missingIn: #{"a" => #{"title" => 1}, "xs" => #(#{"name" => 1})})
+      equals: #("a.titel", "xs[].nme")
+
+  testOneEntryWithoutItIsEnough =>
+    t := LiquidReadsTest template: "\{% for x in xs %}\{\{ x.n }}\{% endfor %}"
+    self assert: (t missingIn: #{"xs" => #(#{"n" => 1}, #{})}) equals: #("xs[].n")
+
+  testAnEmptyListAndNilShowNothingOfWhatIsInThem =>
+    t := LiquidReadsTest template: "\{% for x in xs %}\{\{ x.n }}\{% endfor %}\{\{ a.b }}"
+    self assert: (t missingIn: #{"xs" => #(), "a" => nil}) equals: #("a.b", "xs[].n")
+
+  testAMapInALoopAndASubscript =>
+    t := LiquidReadsTest template: "\{% for p in m %}\{\{ p[0] }}\{\{ p[1].n }}\{% endfor %}\{\{ m[k].n }}\{\{ m[k].o }}"
+    self assert: (t missingIn: #{"m" => #{"a" => #{"n" => 1}}, "k" => "a"}) equals: #("m[].o")
+
+  testAnUnknownFieldOfForloop =>
+    t := LiquidReadsTest template: "\{% for x in xs %}\{% for y in xs %}\{\{ forloop.parentloop.index }}\{\{ forloop.indx }}\{% endfor %}\{\{ forloop.parentloop.index }}\{% endfor %}"
+    self
+      assert: (t missingIn: #{"xs" => #(1)})
+      equals: #("forloop.indx", "forloop.parentloop.index")
+
+  testANameThatIsNotHandedOverIsMissingUntilItIsHandedAsNil =>
+    box := "\{% if note %}\{\{ note }}\{% endif %}"
+    t := LiquidReadsTest page: #{"page" => "\{% render 'box' %}", "box" => box}
+    self assert: (t missingIn: #{"note" => 1}) equals: #("box: note")
+    given := LiquidReadsTest page: #{"page" => "\{% render 'box', note: nil %}", "box" => box}
+    self assert: (given missingIn: #{}) equals: #()
+    self assert: given reads equals: #()
+
+  /// What nothing is missing for, a strict render takes too.
+  testItAgreesWithAStrictRender =>
+    src := "\{% for t in ts %}\{\{ t.a }}\{% if t.b %}\{\{ t.b.c }}\{% endif %}\{\{ ks[t.a] }}\{% endfor %}"
+    vars := #{"ts" => #(#{"a" => "x", "b" => #{"c" => 1}}), "ks" => #{"x" => 1}}
+    t := LiquidReadsTest template: src
+    self assert: (t missingIn: vars) equals: #()
+    self assert: (t render: vars options: #{#strictVariables => true}) isOk

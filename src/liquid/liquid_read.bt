@@ -1,0 +1,71 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// LiquidRead — one value that a template reads: where it comes from, and the way to it.
+///
+/// The way starts at the variables that the program gives, also for the variable of a `for` or a
+/// name that a `render` hands over: `t.title` in `for t in tasks` is `tasks[].title`.
+internal typed Value subclass: LiquidRead
+  /// How it is shown, such as `tasks[].title`.
+  field: path :: String = ""
+  /// From `start` on: a key, an index, `#each` for every entry of a list as a `for` sees them, or
+  /// `#any` for `a[b]`, where only a render knows the key.
+  field: steps :: List(Object | Nil) = #()
+  /// Whether the way starts at the given variables. Otherwise it starts at `start`: a literal, a
+  /// `forloop`, or nothing for a name that was not handed over.
+  field: isGiven :: Boolean = true
+  field: start :: Object | Nil = nil
+  /// Whether it is worth telling: a literal or a `forloop` is nobody's to give.
+  field: isTold :: Boolean = true
+
+  class given: name :: String -> LiquidRead =>
+    LiquidRead new: #{#path => name, #steps => #(name)}
+
+  /// The template `owner` reads `name`, but the `render` doesn't hand it over.
+  class notHanded: name :: String to: owner :: String -> LiquidRead =>
+    LiquidRead new: #{
+      #path => "{owner}: {name}",
+      #steps => #(name),
+      #isGiven => false,
+      #start => #{}
+    }
+
+  class constant: value :: Object | Nil as: text :: String -> LiquidRead =>
+    LiquidRead new: #{#path => text, #isGiven => false, #start => value, #isTold => false}
+
+  class entriesOf: value :: Object | Nil -> List(Object | Nil) =>
+    value match: [
+      items :: List -> items;
+      map :: Dictionary -> map values;
+      _ -> #()
+    ]
+
+  step: key :: Object | Nil -> LiquidRead =>
+    more := key match: [
+      name :: String -> ".{name}";
+      place :: Integer -> "[{place}]";
+      _ -> "[]"
+    ]
+    self withPath: self.path ++ more |> withSteps: (self.steps add: key)
+
+  /// Whether `vars` has it, in every entry of a list on the way. An empty list has no entry that
+  /// could show it.
+  isIn: vars :: Dictionary -> Boolean =>
+    here :: List(Object | Nil) := #(self.isGiven ifTrue: [vars] ifFalse: [self.start])
+    self.steps do: [:key |
+      next :: List(Object | Nil) := #()
+      here do: [:value |
+        key match: [
+          #each -> next := next ++ (LiquidForNode itemsOf: value);
+          #any -> next := next ++ (LiquidRead entriesOf: value);
+          _ -> [
+            {found, inner} := LiquidRenderer lookup: value key: key
+            found ifFalse: [^false]
+            next := next add: inner
+          ] value
+        ]
+      ]
+      next isEmpty ifTrue: [^false]
+      here := next
+    ]
+    true

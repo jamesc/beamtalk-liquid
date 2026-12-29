@@ -36,3 +36,9 @@ internal typed LiquidAstNode subclass: LiquidIfNode
     body := chosen isNil ifTrue: [self.elseBody] ifFalse: [chosen]
     {text, bodyErrs} := LiquidRenderer renderAll: body scope: scope
     {text, errs ++ bodyErrs}
+
+  exprs -> List(LiquidExpr) =>
+    self.branches collect: [:branch :: Tuple |
+      {cond, _} := branch
+      cond
+    ]

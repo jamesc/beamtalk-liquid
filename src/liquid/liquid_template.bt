@@ -45,6 +45,26 @@ typed Value subclass: LiquidTemplate
     {parts, errs} := LiquidPieces partsOf: self.nodes scope: (self scopeOf: vars options: opts)
     errs isEmpty ifTrue: [Result ok: parts] ifFalse: [Result error: (self errorOf: errs)]
 
+  /// All that it reads, in every branch and in the templates that it renders,
+  /// as paths from the variables on: `title`, or `tasks[].title` for what a
+  /// `for` reads of each entry. `line: note` is a name that the template
+  /// `line` reads but is not handed.
+  reads -> List(String) =>
+    (self allReads select: [:r :: LiquidRead | r isTold]) collect: [:r :: LiquidRead | r path]
+      |> unique
+      |> sort
+
+  /// Those of them that `vars` doesn't have, for a test with an example of what
+  /// a page gives. A value may be nil. An empty list has nothing to show what is
+  /// in its entries, so what is read of them counts as missing.
+  missingIn: vars :: Dictionary -> List(String) =>
+    (self allReads reject: [:r :: LiquidRead | r isIn: vars]) collect: [:r :: LiquidRead | r path]
+      |> unique
+      |> sort
+
+  internal allReads -> List(LiquidRead) =>
+    LiquidReads in: self.nodes names: #{} owner: "" templates: self.templates
+
   internal scopeOf: vars :: Dictionary options: opts :: Dictionary -> LiquidScope =>
     LiquidScope new: #{
       #vars => vars,
