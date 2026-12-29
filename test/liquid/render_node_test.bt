@@ -133,8 +133,21 @@ TestCase subclass: RenderNodeTest
     e := RenderNodeTest errorOf: (RenderNodeTest chain: 150)
     self assert: e count equals: 1
     self assert: e kind equals: #nesting
-    self assert: e template equals: "t50"
+    self assert: e template equals: "t100"
     self assert: e detail equals: "Templates nest too deep (limit 100)"
+
+  testNestingIsFoundFromTheMiddleToo =>
+    // "a" is looked at first and is deep in the chain that starts at "z".
+    sources := (RenderNodeTest chain: 100) at: "z" put: "\{% render 't1' %}"
+    e := RenderNodeTest errorOf: (sources at: "a" put: "\{% render 't50' %}")
+    self assert: e count equals: 1
+    self assert: e kind equals: #nesting
+    self assert: e template equals: "z"
+
+  testAVeryLongChainStopsAtTheLimit =>
+    e := RenderNodeTest errorOf: (RenderNodeTest chain: 5000)
+    self assert: e kind equals: #nesting
+    self assert: (e errors allSatisfy: [:x :: LiquidError | x kind =:= #nesting])
 
   testManyWaysToTheSameTemplateAreLookedAtOnce =>
     // Each of 60 renders the next twice: 2^60 ways, 60 templates.

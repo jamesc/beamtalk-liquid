@@ -66,9 +66,14 @@ typed Object subclass: LiquidLinker
             seen: state
         ]
         ifFalse: [
-          state := self visit: r name path: here links: links seen: state
-          {depths, _} := state
-          below := depths at: r name
+          // Stops before it goes deeper than allowed, so a long chain can't use up the memory.
+          below := here size >= self maxDepth
+            ifTrue: [self maxDepth]
+            ifFalse: [
+              state := self visit: r name path: here links: links seen: state
+              {depths, _} := state
+              depths at: r name
+            ]
           below =:= self maxDepth ifTrue: [
             state := self
               fail: r
