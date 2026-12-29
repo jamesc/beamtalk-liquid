@@ -1,16 +1,16 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// Segment — one top-level piece of a template, produced by the Lexer.
+/// LiquidSegment — one top-level piece of a template, produced by the LiquidLexer.
 ///
 /// `kind` is `#text` (literal text in `text`), `#output` (a `{{ }}` markup)
 /// or `#tag` (a `{% %}` markup). For markups, `tokens` holds the lexed
 /// contents. `line` / `column` locate the opener (or the first character of
 /// the text), 1-based, counted in codepoints.
-typed Value subclass: Segment
+internal typed Value subclass: LiquidSegment
   field: kind :: Symbol = #text
   field: text :: String = ""
-  field: tokens :: List(Token) = #()
+  field: tokens :: List(LiquidToken) = #()
   field: line :: Integer = 1
   field: column :: Integer = 1
 

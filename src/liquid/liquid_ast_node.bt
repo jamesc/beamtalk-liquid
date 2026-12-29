@@ -1,0 +1,11 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// LiquidAstNode — base class of every template-level AST node (text, output, if, for, render).
+internal typed Value subclass: LiquidAstNode
+
+  /// Render in `scope`. Returns `{text, errors}`.
+  render: _scope :: LiquidScope -> Tuple => self subclassResponsibility
+
+  /// The nodes in it, of every branch.
+  children -> List(LiquidAstNode) => #()

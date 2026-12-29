@@ -28,7 +28,7 @@ TestCase subclass: TemplateTest
   testParseReturnsTemplateResult =>
     r := Liquid parse: "hi"
     self assert: r isOk
-    self assert: (r value isKindOf: Template)
+    self assert: (r value isKindOf: LiquidTemplate)
 
   testRenderReturnsResultOfString =>
     r := (Liquid parse: "hi \{\{ n }}") value render: #{"n" => "there"}
@@ -259,7 +259,7 @@ TestCase subclass: TemplateTest
       equals: "ab"
 
   testNestingAtTheLimitParsesAndRenders =>
-    self assert: Parser maxDepth equals: 100
+    self assert: LiquidParser maxDepth equals: 100
     r := TemplateTest run: (TemplateTest nested: 100) vars: #{"a" => true}
     self assert: r isOk
     self assert: (r value includesSubstring: "x")
@@ -315,5 +315,5 @@ TestCase subclass: TemplateTest
     self assert: (TemplateTest parseError: src) kind equals: #limit
 
   testOrdinaryMarkupIsNotAffected =>
-    self assert: (Parser maxTokens >= 1000)
+    self assert: (LiquidParser maxTokens >= 1000)
     self assert: (Liquid parse: "\{\{ issue.title | truncate: 20, ""..."" | upcase }}") isOk

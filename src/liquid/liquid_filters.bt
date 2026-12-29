@@ -1,10 +1,10 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// Filters — the built-in filter set, matching Solid's standard_filter.ex
+/// LiquidFilters — the built-in filter set, matching Solid's standard_filter.ex
 /// for these names: default, upcase, downcase, strip, truncate, join, size,
 /// first, last, escape.
-typed Object subclass: Filters
+internal typed Object subclass: LiquidFilters
 
   /// `{minArgs, maxArgs}` for a filter, or nil if the name is unknown.
   class arity: name :: String -> Tuple | Nil =>
@@ -18,9 +18,9 @@ typed Object subclass: Filters
   /// Apply a filter. Returns `{value, errorMessage | nil}`.
   class apply: name :: String to: input :: Object | Nil args: args :: List -> Tuple =>
     name =:= "default" ifTrue: [^{self default: input args: args, nil}]
-    name =:= "upcase" ifTrue: [^{(Renderer stringify: input) uppercase, nil}]
-    name =:= "downcase" ifTrue: [^{(Renderer stringify: input) lowercase, nil}]
-    name =:= "strip" ifTrue: [^{(Renderer stringify: input) trim, nil}]
+    name =:= "upcase" ifTrue: [^{(LiquidRenderer stringify: input) uppercase, nil}]
+    name =:= "downcase" ifTrue: [^{(LiquidRenderer stringify: input) lowercase, nil}]
+    name =:= "strip" ifTrue: [^{(LiquidRenderer stringify: input) trim, nil}]
     name =:= "truncate" ifTrue: [^self truncate: input args: args]
     name =:= "join" ifTrue: [^{self join: input args: args, nil}]
     name =:= "size" ifTrue: [^{self size: input, nil}]
@@ -47,8 +47,8 @@ typed Object subclass: Filters
   class truncate: input :: Object | Nil args: args :: List -> Tuple =>
     limit := args isEmpty ifTrue: [50] ifFalse: [args first]
     (limit isKindOf: Integer) ifFalse: [^{input, "truncate: invalid integer {limit}"}]
-    ellipsis := args size < 2 ifTrue: ["..."] ifFalse: [Renderer stringify: (args at: 2)]
-    text := Renderer stringify: input
+    ellipsis := args size < 2 ifTrue: ["..."] ifFalse: [LiquidRenderer stringify: (args at: 2)]
+    text := LiquidRenderer stringify: input
     text length > limit ifFalse: [^{text, nil}]
     keep := limit - ellipsis length
     keep < 0 ifTrue: [keep := 0]
@@ -56,10 +56,10 @@ typed Object subclass: Filters
 
   /// `join: glue = " "`. A non-list is treated as a one-element list.
   class join: input :: Object | Nil args: args :: List -> String =>
-    glue := args isEmpty ifTrue: [" "] ifFalse: [Renderer stringify: args first]
+    glue := args isEmpty ifTrue: [" "] ifFalse: [LiquidRenderer stringify: args first]
     items := self itemsOf: input
     parts := #()
-    items do: [:each :: Object | parts := parts addFirst: (Renderer stringify: each)]
+    items do: [:each :: Object | parts := parts addFirst: (LiquidRenderer stringify: each)]
     parts reversed join: glue
 
   /// A list view of a value: lists flatten, nil is empty, anything else is a single item.
@@ -94,7 +94,7 @@ typed Object subclass: Filters
 
   /// HTML-escape `& < > " '` (as `&amp; &lt; &gt; &quot; &#39;`).
   class escape: input :: Object | Nil -> String =>
-    text := Renderer stringify: input
+    text := LiquidRenderer stringify: input
     ((((text replaceAll: "&" with: "&amp;") replaceAll: "<" with: "&lt;")
       replaceAll: ">"
       with: "&gt;"

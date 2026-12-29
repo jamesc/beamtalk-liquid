@@ -1,17 +1,18 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// Template — a parsed template. Parse once with `Liquid parse:`, render
+/// LiquidTemplate — a parsed template. Parse once with `Liquid parse:`, render
 /// many times.
 ///
 /// `render:` answers one String. `shell` and `parts:` answer the same in
 /// pieces, for a page that sends only what changed.
-typed Value subclass: Template
-  /// Its name in a TemplateSet, or empty.
+typed Value subclass: LiquidTemplate
+  /// Its name in a LiquidTemplateSet, or empty.
   field: name :: String = ""
-  field: nodes :: List(AstNode) = #()
-  /// What `render` can name.
-  field: templates :: Dictionary(String, List(AstNode)) = #{}
+  /// What was parsed. For liquid itself: the classes in it are internal, so the type names none.
+  field: nodes :: List = #()
+  /// What `render` can name, also for liquid itself.
+  field: templates :: Dictionary(String, List) = #{}
 
   /// Render with `vars`. Undefined variables render as empty text.
   render: vars :: Dictionary -> Result(String, LiquidError) =>
@@ -23,7 +24,7 @@ typed Value subclass: Template
   render: vars :: Dictionary options: opts :: Dictionary -> Result(String, LiquidError) =>
     wrong := self wrongIn: opts
     wrong isNil ifFalse: [^Result error: wrong]
-    {text, errs} := Renderer renderAll: self.nodes scope: (self scopeOf: vars options: opts)
+    {text, errs} := LiquidRenderer renderAll: self.nodes scope: (self scopeOf: vars options: opts)
     errs isEmpty ifTrue: [Result ok: text] ifFalse: [Result error: (self errorOf: errs)]
 
   /// The fixed text around the parts: one more than there are parts. It follows
@@ -44,18 +45,18 @@ typed Value subclass: Template
     {parts, errs} := LiquidPieces partsOf: self.nodes scope: (self scopeOf: vars options: opts)
     errs isEmpty ifTrue: [Result ok: parts] ifFalse: [Result error: (self errorOf: errs)]
 
-  scopeOf: vars :: Dictionary options: opts :: Dictionary -> Scope =>
-    Scope new: #{
+  internal scopeOf: vars :: Dictionary options: opts :: Dictionary -> LiquidScope =>
+    LiquidScope new: #{
       #vars => vars,
       #strict => (opts at: #strictVariables ifAbsent: [false]),
       #templates => self.templates
     }
 
-  errorOf: errs :: List(LiquidError) -> LiquidError =>
+  internal errorOf: errs :: List(LiquidError) -> LiquidError =>
     LiquidError fromList: (errs collect: [:e :: LiquidError | e in: self.name])
 
   /// What is wrong with the options, or nil.
-  wrongIn: opts :: Dictionary -> LiquidError | Nil =>
+  internal wrongIn: opts :: Dictionary -> LiquidError | Nil =>
     unknown := opts keys reject: [:k :: Object | k =:= #strictVariables]
     strict := opts at: #strictVariables ifAbsent: [false]
     detail := unknown isEmpty

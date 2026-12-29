@@ -1,19 +1,19 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// RenderNode — `render 'name', x: value`: another template of the same set.
+/// LiquidRenderNode — `render 'name', x: value`: another template of the same set.
 ///
 /// It sees only what is handed over, not the variables or the `forloop` around it. That the
 /// name is known and leads to no circle was checked when the set was parsed (see `LiquidLinker`).
-typed AstNode subclass: RenderNode
+internal typed LiquidAstNode subclass: LiquidRenderNode
   field: name :: String = ""
   /// `{name, expression}` pairs, in source order.
-  field: args :: List(Tuple(String, Expr)) = #()
+  field: args :: List(Tuple(String, LiquidExpr)) = #()
   field: line :: Integer = 1
   field: column :: Integer = 1
 
   /// The scope of the other template, with what is handed over. Returns `{scope, errors}`.
-  scopeIn: scope :: Scope -> Tuple =>
+  scopeIn: scope :: LiquidScope -> Tuple =>
     vars :: Dictionary := #{}
     errs := #()
     self.args do: [:arg |
@@ -24,7 +24,7 @@ typed AstNode subclass: RenderNode
     ]
     {scope withVars: vars, errs}
 
-  render: scope :: Scope -> Tuple =>
+  render: scope :: LiquidScope -> Tuple =>
     {inner, argErrs} := self scopeIn: scope
-    {text, errs} := Renderer renderAll: (scope templates at: self.name) scope: inner
+    {text, errs} := LiquidRenderer renderAll: (scope templates at: self.name) scope: inner
     {text, argErrs ++ (errs collect: [:e :: LiquidError | e in: self.name])}

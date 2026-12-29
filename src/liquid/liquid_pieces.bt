@@ -6,17 +6,17 @@
 /// Each output and each tag of the top level is one part, whatever it renders to, so the text
 /// around the parts follows from the template alone. A `render` counts as what is in the template
 /// that it names: its text and its parts.
-typed Object subclass: LiquidPieces
+internal typed Object subclass: LiquidPieces
 
   /// The text around the parts: one more than there are parts, `""` between two that touch.
-  class shellOf: nodes :: List(AstNode)
-      templates: templates :: Dictionary(String, List(AstNode)) -> List(String) =>
+  class shellOf: nodes :: List(LiquidAstNode)
+      templates: templates :: Dictionary(String, List(LiquidAstNode)) -> List(String) =>
     done :: List(String) := #()
     here := ""
-    nodes do: [:node :: AstNode |
+    nodes do: [:node :: LiquidAstNode |
       node match: [
-        t :: TextNode -> here := here ++ t text;
-        r :: RenderNode -> [
+        t :: LiquidTextNode -> here := here ++ t text;
+        r :: LiquidRenderNode -> [
           inner := self shellOf: (templates at: r name) templates: templates
           inner size > 1 ifTrue: [
             done := (done add: here ++ inner first) ++ (inner rest take: inner size - 2)
@@ -34,14 +34,14 @@ typed Object subclass: LiquidPieces
 
   /// What stands between that text. Returns `{parts, errors}`. A `for` is a list with one entry for
   /// each item, or one for its `else`; all others are a String.
-  class partsOf: nodes :: List(AstNode) scope: scope :: Scope -> Tuple =>
+  class partsOf: nodes :: List(LiquidAstNode) scope: scope :: LiquidScope -> Tuple =>
     parts :: List(String | List(String)) := #()
     errs :: List(LiquidError) := #()
-    nodes do: [:node :: AstNode |
+    nodes do: [:node :: LiquidAstNode |
       {more, moreErrs} := node match: [
-        _ :: TextNode -> {#(), #()};
-        r :: RenderNode -> self partsIn: r scope: scope;
-        f :: ForNode -> [
+        _ :: LiquidTextNode -> {#(), #()};
+        r :: LiquidRenderNode -> self partsIn: r scope: scope;
+        f :: LiquidForNode -> [
           {entries, forErrs} := f entriesIn: scope
           {#(entries), forErrs}
         ] value;
@@ -55,7 +55,7 @@ typed Object subclass: LiquidPieces
     ]
     {parts, errs}
 
-  class partsIn: render :: RenderNode scope: scope :: Scope -> Tuple =>
+  class partsIn: render :: LiquidRenderNode scope: scope :: LiquidScope -> Tuple =>
     {inner, argErrs} := render scopeIn: scope
     {parts, errs} := self partsOf: (scope templates at: render name) scope: inner
     {parts, argErrs ++ (errs collect: [:e :: LiquidError | e in: render name])}

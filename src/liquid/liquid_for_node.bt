@@ -1,17 +1,17 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// ForNode — `for x in collection` with `forloop` and `else`.
+/// LiquidForNode — `for x in collection` with `forloop` and `else`.
 ///
 /// Collections: a list iterates its elements; a map iterates `[key, value]`
 /// pairs; `nil` and an empty collection render the `else` body; any other
 /// value (string, number, boolean) iterates once as a one-element list.
-typed AstNode subclass: ForNode
+internal typed LiquidAstNode subclass: LiquidForNode
   field: varName :: String = ""
-  field: collection :: Expr = Literal new
+  field: collection :: LiquidExpr = LiquidLiteral new
   field: collectionText :: String = ""
-  field: body :: List(AstNode) = #()
-  field: elseBody :: List(AstNode) = #()
+  field: body :: List(LiquidAstNode) = #()
+  field: elseBody :: List(LiquidAstNode) = #()
 
   /// The items to iterate, as a list.
   class itemsOf: value :: Object | Nil -> List =>
@@ -22,19 +22,19 @@ typed AstNode subclass: ForNode
       _ -> #(value)
     ]
 
-  children -> List(AstNode) => self.body ++ self.elseBody
+  children -> List(LiquidAstNode) => self.body ++ self.elseBody
 
-  render: scope :: Scope -> Tuple =>
+  render: scope :: LiquidScope -> Tuple =>
     {entries, errs} := self entriesIn: scope
     {entries join, errs}
 
   /// Each item rendered on its own, or the `else` body as the only entry. Returns
   /// `{texts, errors}`.
-  entriesIn: scope :: Scope -> Tuple =>
+  entriesIn: scope :: LiquidScope -> Tuple =>
     {coll, errs} := self.collection eval: scope
-    items := ForNode itemsOf: coll
+    items := LiquidForNode itemsOf: coll
     items isEmpty ifTrue: [
-      {text, elseErrs} := Renderer renderAll: self.elseBody scope: scope
+      {text, elseErrs} := LiquidRenderer renderAll: self.elseBody scope: scope
       entries := self.elseBody isEmpty ifTrue: [#()] ifFalse: [#(text)]
       ^{entries, errs ++ elseErrs}
     ]
@@ -56,7 +56,7 @@ typed AstNode subclass: ForNode
         "name" => "{self.varName}-{self.collectionText}"
       }
       inner := (scope bind: self.varName to: item) bind: "forloop" to: forloop
-      {text, bodyErrs} := Renderer renderAll: self.body scope: inner
+      {text, bodyErrs} := LiquidRenderer renderAll: self.body scope: inner
       pieces := pieces addFirst: text
       bodyErrs isEmpty ifFalse: [errChunks := errChunks addFirst: bodyErrs]
       position := position + 1

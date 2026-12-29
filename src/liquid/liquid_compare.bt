@@ -1,15 +1,15 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// Compare — `left op right` for `== != <> < > <= >= contains`.
+/// LiquidCompare — `left op right` for `== != <> < > <= >= contains`.
 ///
 /// Semantics follow Solid's BinaryCondition (see README). A comparison that
 /// is a render error (ordering a string against a number) yields `false`
 /// and records a `#render` error.
-typed Expr subclass: Compare
+internal typed LiquidExpr subclass: LiquidCompare
   field: op :: String = "=="
-  field: left :: Expr = Literal new
-  field: right :: Expr = Literal new
+  field: left :: LiquidExpr = LiquidLiteral new
+  field: right :: LiquidExpr = LiquidLiteral new
   field: line :: Integer = 1
   field: column :: Integer = 1
 
@@ -26,7 +26,7 @@ typed Expr subclass: Compare
     (l isNil or: [r isNil]) ifTrue: [^false]
     l match: [
       items :: List -> items includes: r;
-      text :: String -> text includesSubstring: (Renderer stringify: r);
+      text :: String -> text includesSubstring: (LiquidRenderer stringify: r);
       _ -> false
     ]
 
@@ -48,10 +48,10 @@ typed Expr subclass: Compare
     op =:= ">" ifTrue: [^{l > r, nil}]
     {l >= r, nil}
 
-  eval: scope :: Scope -> Tuple =>
+  eval: scope :: LiquidScope -> Tuple =>
     {l, e1} := self.left eval: scope
     {r, e2} := self.right eval: scope
-    {result, err} := Compare apply: self.op to: l and: r
+    {result, err} := LiquidCompare apply: self.op to: l and: r
     errs := e1 ++ e2
     err isNil ifFalse: [
       errs := errs ++ #(LiquidError kind: #render line: self.line column: self.column detail: err)

@@ -5,7 +5,7 @@
 ///
 ///     (Liquid parse: source) andThen: [:t | t render: vars]
 ///
-/// `parse:` returns `Result(Template, LiquidError)`; `Template render:`
+/// `parse:` returns `Result(LiquidTemplate, LiquidError)`; `LiquidTemplate render:`
 /// returns `Result(String, LiquidError)`. See the README for the supported
 /// subset and the divergences from Liquid.
 typed Object subclass: Liquid
@@ -16,20 +16,21 @@ typed Object subclass: Liquid
   /// Parse a template. All lex and parse errors are collected: the
   /// returned LiquidError describes the first (by position) and
   /// `errors` lists them all.
-  class parse: source :: String -> Result(Template, LiquidError) =>
+  class parse: source :: String -> Result(LiquidTemplate, LiquidError) =>
     self parse: source options: #{}
 
   /// Parse with options. Supported: `#{#html => Boolean}`; when true, the
   /// template is for HTML: each output is escaped unless its last filter is
   /// `raw`.
-  class parse: source :: String options: opts :: Dictionary -> Result(Template, LiquidError) =>
+  class parse: source :: String
+      options: opts :: Dictionary -> Result(LiquidTemplate, LiquidError) =>
     wrong := self wrongIn: opts
     wrong isNil ifFalse: [^Result error: wrong]
     {nodes, errs} := self nodesOf: source html: (opts at: #html ifAbsent: [false])
     // On its own there is no other template that it could render.
     all := self sort: errs ++ (LiquidLinker unknownIn: (LiquidLinker rendersIn: nodes) of: #())
     all isEmpty
-      ifTrue: [Result ok: (Template new: #{#nodes => nodes})]
+      ifTrue: [Result ok: (LiquidTemplate new: #{#nodes => nodes})]
       ifFalse: [Result error: (LiquidError fromList: all)]
 
   /// Parse templates that can `render` each other, by their names. The errors
@@ -37,10 +38,10 @@ typed Object subclass: Liquid
   /// `render` of a name that is not there, or that leads back to itself, is
   /// one of them.
   class parseAll: sources :: Dictionary(String, String)
-      options: opts :: Dictionary -> Result(TemplateSet, LiquidError) =>
+      options: opts :: Dictionary -> Result(LiquidTemplateSet, LiquidError) =>
     wrong := self wrongIn: opts
     wrong isNil ifFalse: [^Result error: wrong]
-    templates :: Dictionary(String, List(AstNode)) := #{}
+    templates :: Dictionary(String, List(LiquidAstNode)) := #{}
     errs :: List(LiquidError) := #()
     sources keys sort do: [:name :: String |
       {nodes, found} := self nodesOf: (sources at: name) html: (opts at: #html ifAbsent: [false])
@@ -49,17 +50,17 @@ typed Object subclass: Liquid
     ]
     all := self sort: errs ++ (LiquidLinker check: templates)
     all isEmpty
-      ifTrue: [Result ok: (TemplateSet new: #{#templates => templates})]
+      ifTrue: [Result ok: (LiquidTemplateSet new: #{#templates => templates})]
       ifFalse: [Result error: (LiquidError fromList: all)]
 
   /// `{nodes, errors}` of one source.
-  class nodesOf: source :: String html: html :: Boolean -> Tuple =>
-    {segs, lexErrs} := Lexer tokenize: source
-    {nodes, parseErrs} := Parser parseAll: segs html: html
+  class internal nodesOf: source :: String html: html :: Boolean -> Tuple =>
+    {segs, lexErrs} := LiquidLexer tokenize: source
+    {nodes, parseErrs} := LiquidParser parseAll: segs html: html
     {nodes, lexErrs ++ parseErrs}
 
   /// By template, then by position.
-  class sort: errs :: List(LiquidError) -> List(LiquidError) =>
+  class internal sort: errs :: List(LiquidError) -> List(LiquidError) =>
     errs sort: [:a :: LiquidError :b :: LiquidError |
       a template < b template or: [
         a template =:= b template
@@ -68,7 +69,7 @@ typed Object subclass: Liquid
     ]
 
   /// What is wrong with the options, or nil.
-  class wrongIn: opts :: Dictionary -> LiquidError | Nil =>
+  class internal wrongIn: opts :: Dictionary -> LiquidError | Nil =>
     unknown := opts keys reject: [:k :: Object | k =:= #html]
     html := opts at: #html ifAbsent: [false]
     detail := unknown isEmpty

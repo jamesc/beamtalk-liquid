@@ -1,22 +1,22 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// Lexer — splits a template into Segments (text, `{{ }}` and `{% %}`).
+/// LiquidLexer — splits a template into LiquidSegments (text, `{{ }}` and `{% %}`).
 ///
 /// Works on Unicode codepoints, so every line/column it reports counts
-/// codepoints, not bytes. A Lexer value is one step of an immutable state
-/// machine; use `Lexer tokenize:` rather than building one.
+/// codepoints, not bytes. A LiquidLexer value is one step of an immutable state
+/// machine; use `LiquidLexer tokenize:` rather than building one.
 ///
 /// Whitespace control is applied here: a `-` after an opener trims the
 /// whitespace at the end of the preceding text, and a `-` before a closer
 /// trims the whitespace at the start of the following text (including
 /// newlines). `{% raw %}` and `{% comment %}` bodies are scanned without
 /// being lexed, so nothing inside them can fail.
-typed Value subclass: Lexer
+internal typed Value subclass: LiquidLexer
   field: cps :: List(Integer) = #()
   field: line :: Integer = 1
   field: column :: Integer = 1
-  field: segments :: List(Segment) = #()
+  field: segments :: List(LiquidSegment) = #()
   field: errors :: List(LiquidError) = #()
   field: trimNext :: Boolean = false
 
@@ -78,7 +78,7 @@ typed Value subclass: Lexer
 
   /// Entry point. Returns `{segments, errors}`, both in source order.
   class tokenize: source :: String -> Tuple =>
-    state := Lexer new: #{#cps => source asCharlist}
+    state := LiquidLexer new: #{#cps => source asCharlist}
     [state cps isEmpty] whileFalse: [state := state step]
     {state segments reversed, state errors reversed}
 
@@ -123,7 +123,7 @@ typed Value subclass: Lexer
               cps := cps rest
             ]
             ifFalse: [
-              (ch =:= closer and: [nxt =:= Lexer rbrace])
+              (ch =:= closer and: [nxt =:= LiquidLexer rbrace])
                 ifTrue: [
                   status := #ok
                   payload := tokens reversed
@@ -131,7 +131,7 @@ typed Value subclass: Lexer
                   col := col + 2
                 ]
                 ifFalse: [
-                  (ch =:= Lexer dash and: [nxt =:= closer and: [thr =:= Lexer rbrace]])
+                  (ch =:= LiquidLexer dash and: [nxt =:= closer and: [thr =:= LiquidLexer rbrace]])
                     ifTrue: [
                       status := #ok
                       payload := tokens reversed
@@ -163,7 +163,8 @@ typed Value subclass: Lexer
                             ]
                         ]
                         ifFalse: [
-                          ((self isDigit: ch) or: [ch =:= Lexer dash and: [self isDigit: nxt]])
+                          ((self isDigit: ch) or: [ch =:= LiquidLexer dash and: [self isDigit: nxt]]
+                          )
                             ifTrue: [
                               {tok2, rest3, c3} := self scanNumber: cps line: line column: col
                               tokens := tokens addFirst: tok2
@@ -199,7 +200,7 @@ typed Value subclass: Lexer
                                         column: col
                                     ]
                                     ifFalse: [
-                                      tokens := tokens addFirst: (Token new: #{
+                                      tokens := tokens addFirst: (LiquidToken new: #{
                                         #kind => #op,
                                         #value => op,
                                         #line => line,
@@ -252,7 +253,7 @@ typed Value subclass: Lexer
     done := false
     [done or: [cps isEmpty]] whileFalse: [
       ch := cps first
-      (ch =:= closer and: [(self second: cps) =:= Lexer rbrace])
+      (ch =:= closer and: [(self second: cps) =:= LiquidLexer rbrace])
         ifTrue: [
           cps := cps rest rest
           col := col + 2
@@ -294,7 +295,7 @@ typed Value subclass: Lexer
       cps := cps rest
     ]
     closed ifFalse: [^{nil, cps, line, col}]
-    tok := Token new: #{
+    tok := LiquidToken new: #{
       #kind => #string,
       #value => (self textOf: acc reversed),
       #line => l,
@@ -306,7 +307,7 @@ typed Value subclass: Lexer
   class scanNumber: input :: List(Integer) line: l :: Integer column: c :: Integer -> Tuple =>
     cps := input
     acc := #()
-    cps first =:= Lexer dash ifTrue: [
+    cps first =:= LiquidLexer dash ifTrue: [
       acc := acc addFirst: cps first
       cps := cps rest
     ]
@@ -326,7 +327,7 @@ typed Value subclass: Lexer
     ]
     text := self textOf: acc reversed
     value := isFloat ifTrue: [text asFloat] ifFalse: [text asInteger]
-    tok := Token new: #{#kind => #number, #value => value, #line => l, #column => c}
+    tok := LiquidToken new: #{#kind => #number, #value => value, #line => l, #column => c}
     {tok, cps, c + acc size}
 
   /// Identifier: letters, digits, `_`, `?` and `-` (but not a `-` that starts a closer).
@@ -339,8 +340,8 @@ typed Value subclass: Lexer
     stop := false
     [stop or: [cps isEmpty]] whileFalse: [
       ch := cps first
-      endsHere := ch =:= Lexer dash
-        and: [(self second: cps) =:= closer and: [(self third: cps) =:= Lexer rbrace]]
+      endsHere := ch =:= LiquidLexer dash
+        and: [(self second: cps) =:= closer and: [(self third: cps) =:= LiquidLexer rbrace]]
       ((self isIdentChar: ch) and: [endsHere not])
         ifTrue: [
           acc := acc addFirst: ch
@@ -348,7 +349,7 @@ typed Value subclass: Lexer
         ]
         ifFalse: [stop := true]
     ]
-    tok := Token new: #{
+    tok := LiquidToken new: #{
       #kind => #ident,
       #value => (self textOf: acc reversed),
       #line => l,
@@ -357,21 +358,23 @@ typed Value subclass: Lexer
     {tok, cps, c + acc size}
 
   /// Consume one text run or one markup.
-  step -> Lexer =>
+  step -> LiquidLexer =>
     c := self.cps first
-    nxt := Lexer second: self.cps
-    opens := c =:= Lexer lbrace and: [nxt =:= Lexer lbrace or: [nxt =:= Lexer percent]]
+    nxt := LiquidLexer second: self.cps
+    opens := c =:= LiquidLexer lbrace
+      and: [nxt =:= LiquidLexer lbrace or: [nxt =:= LiquidLexer percent]]
     opens ifTrue: [self scanMarkup] ifFalse: [self scanText]
 
   /// Consume literal text up to the next opener.
-  scanText -> Lexer =>
+  scanText -> LiquidLexer =>
     acc := #()
     rest := self.cps
     stop := false
     [stop or: [rest isEmpty]] whileFalse: [
       ch := rest first
-      nxt := Lexer second: rest
-      (ch =:= Lexer lbrace and: [nxt =:= Lexer lbrace or: [nxt =:= Lexer percent]])
+      nxt := LiquidLexer second: rest
+      (ch =:= LiquidLexer lbrace and: [nxt =:= LiquidLexer lbrace or: [nxt =:= LiquidLexer percent]]
+      )
         ifTrue: [stop := true]
         ifFalse: [
           acc := acc addFirst: ch
@@ -379,14 +382,14 @@ typed Value subclass: Lexer
         ]
     ]
     consumed := acc reversed
-    {l, c} := Lexer advance: consumed line: self.line column: self.column
-    kept := self.trimNext ifTrue: [Lexer trimLeading: consumed] ifFalse: [consumed]
+    {l, c} := LiquidLexer advance: consumed line: self.line column: self.column
+    kept := self.trimNext ifTrue: [LiquidLexer trimLeading: consumed] ifFalse: [consumed]
     segs := kept isEmpty
       ifTrue: [self.segments]
       ifFalse: [
-        self.segments addFirst: (Segment new: #{
+        self.segments addFirst: (LiquidSegment new: #{
           #kind => #text,
-          #text => (Lexer textOf: kept),
+          #text => (LiquidLexer textOf: kept),
           #line => self.line,
           #column => self.column
         }
@@ -395,8 +398,8 @@ typed Value subclass: Lexer
     self update: #{#cps => rest, #line => l, #column => c, #segments => segs, #trimNext => false}
 
   /// A copy with the given slots replaced (`changes` is keyed by slot name).
-  update: changes :: Dictionary -> Lexer =>
-    Lexer new: #{
+  update: changes :: Dictionary -> LiquidLexer =>
+    LiquidLexer new: #{
       #cps => (changes at: #cps ifAbsent: [self.cps]),
       #line => (changes at: #line ifAbsent: [self.line]),
       #column => (changes at: #column ifAbsent: [self.column]),
@@ -406,23 +409,23 @@ typed Value subclass: Lexer
     }
 
   /// Drop trailing whitespace of the most recent text segment.
-  trimPrevious: segs :: List(Segment) -> List(Segment) =>
+  trimPrevious: segs :: List(LiquidSegment) -> List(LiquidSegment) =>
     segs isEmpty ifTrue: [^segs]
     last := segs first
     last kind =:= #text ifFalse: [^segs]
-    trimmed := Lexer textOf: (Lexer trimTrailing: last text asCharlist)
+    trimmed := LiquidLexer textOf: (LiquidLexer trimTrailing: last text asCharlist)
     trimmed isEmpty ifTrue: [segs rest] ifFalse: [segs rest addFirst: (last withText: trimmed)]
 
   /// Consume a `{{ }}` or `{% %}` markup (and the body of raw / comment).
-  scanMarkup -> Lexer =>
-    isTag := (Lexer second: self.cps) =:= Lexer percent
-    closer := isTag ifTrue: [Lexer percent] ifFalse: [Lexer rbrace]
+  scanMarkup -> LiquidLexer =>
+    isTag := (LiquidLexer second: self.cps) =:= LiquidLexer percent
+    closer := isTag ifTrue: [LiquidLexer percent] ifFalse: [LiquidLexer rbrace]
     afterOpen := self.cps rest rest
-    trimLeft := afterOpen isNotEmpty and: [afterOpen first =:= Lexer dash]
+    trimLeft := afterOpen isNotEmpty and: [afterOpen first =:= LiquidLexer dash]
     body := trimLeft ifTrue: [afterOpen rest] ifFalse: [afterOpen]
     headLen := trimLeft ifTrue: [3] ifFalse: [2]
-    {l, c} := Lexer advance: (self.cps take: headLen) line: self.line column: self.column
-    {status, payload, rest, el, ec, trimRight} := Lexer
+    {l, c} := LiquidLexer advance: (self.cps take: headLen) line: self.line column: self.column
+    {status, payload, rest, el, ec, trimRight} := LiquidLexer
       scanTokens: body
       line: l
       column: c
@@ -440,7 +443,7 @@ typed Value subclass: Lexer
         #trimNext => false
       }
     ]
-    seg := Segment new: #{
+    seg := LiquidSegment new: #{
       #kind => (isTag ifTrue: [#tag] ifFalse: [#output]),
       #tokens => payload,
       #line => self.line,
@@ -483,12 +486,12 @@ typed Value subclass: Lexer
   /// text. Used by `raw` (body kept) and `comment` (body dropped).
   scanBlockBody: endName :: String
       keep: keep :: Boolean
-      opener: opener :: Segment
+      opener: opener :: LiquidSegment
       rest: input :: List
       line: l :: Integer
       column: c :: Integer
       segments: segs0 :: List
-      trimRight: openTrimRight :: Boolean -> Lexer =>
+      trimRight: openTrimRight :: Boolean -> LiquidLexer =>
     rest := input
     line := l
     col := c
@@ -502,17 +505,18 @@ typed Value subclass: Lexer
         ifTrue: [failed := true]
         ifFalse: [
           ch := rest first
-          isOpen := ch =:= Lexer lbrace and: [(Lexer second: rest) =:= Lexer percent]
+          isOpen := ch =:= LiquidLexer lbrace
+            and: [(LiquidLexer second: rest) =:= LiquidLexer percent]
           isOpen
             ifTrue: [
               after := rest rest rest
-              tl := after isNotEmpty and: [after first =:= Lexer dash]
+              tl := after isNotEmpty and: [after first =:= LiquidLexer dash]
               inner := tl ifTrue: [after rest] ifFalse: [after]
-              {st, toks, rest2, el, ec, tr} := Lexer
+              {st, toks, rest2, el, ec, tr} := LiquidLexer
                 scanTokens: inner
                 line: line
                 column: col
-                closer: Lexer percent
+                closer: LiquidLexer percent
                 openLine: line
                 openColumn: col
               matches := st =:= #ok and: [toks size =:= 1 and: [toks first isIdent: endName]]
@@ -558,13 +562,13 @@ typed Value subclass: Lexer
       }
     ]
     bodyCps := acc reversed
-    bodyCps := openTrimRight ifTrue: [Lexer trimLeading: bodyCps] ifFalse: [bodyCps]
-    bodyCps := closeTrimLeft ifTrue: [Lexer trimTrailing: bodyCps] ifFalse: [bodyCps]
+    bodyCps := openTrimRight ifTrue: [LiquidLexer trimLeading: bodyCps] ifFalse: [bodyCps]
+    bodyCps := closeTrimLeft ifTrue: [LiquidLexer trimTrailing: bodyCps] ifFalse: [bodyCps]
     segs1 := (keep and: [bodyCps isNotEmpty])
       ifTrue: [
-        segs0 addFirst: (Segment new: #{
+        segs0 addFirst: (LiquidSegment new: #{
           #kind => #text,
-          #text => (Lexer textOf: bodyCps),
+          #text => (LiquidLexer textOf: bodyCps),
           #line => opener line,
           #column => opener column
         }

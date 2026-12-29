@@ -29,7 +29,7 @@ typed Value subclass: LiquidError
 
   /// Combine a non-empty list of errors into one. The first becomes the
   /// primary; the others become `rest`.
-  class fromList: errors :: List(LiquidError) -> LiquidError =>
+  class internal fromList: errors :: List(LiquidError) -> LiquidError =>
     first := errors first
     first withRest: (errors rest)
 
@@ -40,7 +40,7 @@ typed Value subclass: LiquidError
   count -> Integer => 1 + self.rest size
 
   /// In the template `name`, unless it says already where it is.
-  in: name :: String -> LiquidError =>
+  internal in: name :: String -> LiquidError =>
     self.template isEmpty ifTrue: [self withTemplate: name] ifFalse: [self]
 
   /// "kind at line:column: detail", with the template after the kind if it has a name.

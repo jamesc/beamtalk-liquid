@@ -1,50 +1,50 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// Parser — turns Segments into an AST (recursive descent).
+/// LiquidParser — turns LiquidSegments into an AST (recursive descent).
 ///
 /// Blocks (`if`, `unless`, `for`) recurse into their bodies until the
 /// closing tag, so they nest. Errors inside one tag are recorded and parsing
 /// continues with the next, so a template with several mistakes reports all
 /// of them. Within a tag, parsing stops at the first error.
-typed Object subclass: Parser
+internal typed Object subclass: LiquidParser
 
   // ---- errors -------------------------------------------------------------
-  class failAt: tok :: Token message: msg :: String -> Never =>
+  class failAt: tok :: LiquidToken message: msg :: String -> Never =>
     Error
       signal: msg
       reason: (LiquidError kind: #parse line: tok line column: tok column detail: msg)
 
-  class failSeg: seg :: Segment message: msg :: String -> Never =>
+  class failSeg: seg :: LiquidSegment message: msg :: String -> Never =>
     Error
       signal: msg
       reason: (LiquidError kind: #parse line: seg line column: seg column detail: msg)
 
-  class failKind: kind :: Symbol at: tok :: Token message: msg :: String -> Never =>
+  class failKind: kind :: Symbol at: tok :: LiquidToken message: msg :: String -> Never =>
     Error signal: msg reason: (LiquidError kind: kind line: tok line column: tok column detail: msg)
 
   // ---- expressions --------------------------------------------------------
 
   /// A literal or variable path. Returns `{expr, rest}`.
-  class primary: toks :: List(Token) seg: seg :: Segment -> Tuple =>
+  class primary: toks :: List(LiquidToken) seg: seg :: LiquidSegment -> Tuple =>
     toks isEmpty ifTrue: [self failSeg: seg message: "Expression expected"]
     t := toks first
     (t kind =:= #number or: [t kind =:= #string])
-      ifTrue: [^{Literal new: #{#value => t value}, toks rest}]
+      ifTrue: [^{LiquidLiteral new: #{#value => t value}, toks rest}]
     t kind =:= #ident ifFalse: [
       (t isOp: "(") ifTrue: [self failAt: t message: "Ranges are not supported"]
       self failAt: t message: "Expression expected, got '{t value}'"
     ]
-    t value =:= "true" ifTrue: [^{Literal new: #{#value => true}, toks rest}]
-    t value =:= "false" ifTrue: [^{Literal new: #{#value => false}, toks rest}]
+    t value =:= "true" ifTrue: [^{LiquidLiteral new: #{#value => true}, toks rest}]
+    t value =:= "false" ifTrue: [^{LiquidLiteral new: #{#value => false}, toks rest}]
     (t value =:= "nil" or: [t value =:= "null"])
-      ifTrue: [^{Literal new: #{#value => nil}, toks rest}]
+      ifTrue: [^{LiquidLiteral new: #{#value => nil}, toks rest}]
     self variable: toks seg: seg
 
   /// A variable path: `a`, `a.b`, `a[0]`, `a["k"].b`.
-  class variable: toks :: List(Token) seg: seg :: Segment -> Tuple =>
+  class variable: toks :: List(LiquidToken) seg: seg :: LiquidSegment -> Tuple =>
     root := toks first
-    parts := #(Literal new: #{#value => root value})
+    parts := #(LiquidLiteral new: #{#value => root value})
     text := root value
     rest := toks rest
     more := true
@@ -55,7 +55,7 @@ typed Object subclass: Parser
           (rest size < 2 or: [(rest rest first kind =:= #ident) not])
             ifTrue: [self failAt: t message: "Identifier expected after '.'"]
           name := rest rest first value
-          parts := parts ++ #(Literal new: #{#value => name})
+          parts := parts ++ #(LiquidLiteral new: #{#value => name})
           text := text ++ "." ++ name
           rest := rest rest rest
         ]
@@ -73,7 +73,12 @@ typed Object subclass: Parser
         ]
     ]
     {
-      VarRef new: #{#parts => parts, #text => text, #line => root line, #column => root column},
+      LiquidVarRef new: #{
+        #parts => parts,
+        #text => text,
+        #line => root line,
+        #column => root column
+      },
       rest
     }
 
@@ -82,7 +87,7 @@ typed Object subclass: Parser
   /// In HTML mode the value is escaped once, after its last filter, so `escape` has nothing to do
   /// and is left out. With `raw`, which exists only there and has to be the last one, nothing is
   /// escaped after it, so then `escape` stays.
-  class filtered: toks :: List seg: seg :: Segment html: html :: Boolean -> Tuple =>
+  class filtered: toks :: List seg: seg :: LiquidSegment html: html :: Boolean -> Tuple =>
     {base, rest} := self primary: toks seg: seg
     filters := #()
     isRaw := false
@@ -111,7 +116,7 @@ typed Object subclass: Parser
         ]
       ]
       isRaw := html and: [nameTok value =:= "raw"]
-      arity := isRaw ifTrue: [{0, 0}] ifFalse: [Filters arity: nameTok value]
+      arity := isRaw ifTrue: [{0, 0}] ifFalse: [LiquidFilters arity: nameTok value]
       arity isNil ifTrue: [
         self failKind: #unknown_filter at: nameTok message: "Unknown filter '{nameTok value}'"
       ]
@@ -124,7 +129,7 @@ typed Object subclass: Parser
       isRaw ifFalse: [
         filters := filters
           ++ #(
-            FilterCall new: #{
+            LiquidFilterCall new: #{
               #name => nameTok value,
               #args => args,
               #line => nameTok line,
@@ -134,25 +139,25 @@ typed Object subclass: Parser
       ]
     ]
     (html and: [isRaw not])
-      ifTrue: [filters := filters reject: [:f :: FilterCall | f name =:= "escape"]]
+      ifTrue: [filters := filters reject: [:f :: LiquidFilterCall | f name =:= "escape"]]
     filters isEmpty ifTrue: [^{base, isRaw, rest}]
-    {Filtered new: #{#base => base, #filters => filters}, isRaw, rest}
+    {LiquidFiltered new: #{#base => base, #filters => filters}, isRaw, rest}
 
-  class isComparison: t :: Token -> Boolean =>
+  class isComparison: t :: LiquidToken -> Boolean =>
     (t kind =:= #op and: [#("==", "!=", "<>", "<", ">", "<=", ">=") includes: t value])
       or: [t isIdent: "contains"]
 
-  class isLogic: t :: Token -> Boolean =>
+  class isLogic: t :: LiquidToken -> Boolean =>
     (t isIdent: "and") or: [t isIdent: "or"]
 
   /// A condition: `x`, `x op y`, chained with `and` / `or` (no precedence,
   /// right-associative). Returns `{expr, rest}`.
-  class condition: toks :: List seg: seg :: Segment -> Tuple =>
+  class condition: toks :: List seg: seg :: LiquidSegment -> Tuple =>
     {left, rest} := self primary: toks seg: seg
     (rest isNotEmpty and: [self isComparison: rest first]) ifTrue: [
       opTok := rest first
       {right, afterRight} := self primary: rest rest seg: seg
-      left := Compare new: #{
+      left := LiquidCompare new: #{
         #op => opTok value,
         #left => left,
         #right => right,
@@ -164,12 +169,12 @@ typed Object subclass: Parser
     (rest isNotEmpty and: [self isLogic: rest first]) ifTrue: [
       logicTok := rest first
       {rhs, afterRhs} := self condition: rest rest seg: seg
-      ^{Logic new: #{#op => logicTok value, #left => left, #right => rhs}, afterRhs}
+      ^{LiquidLogic new: #{#op => logicTok value, #left => left, #right => rhs}, afterRhs}
     ]
     {left, rest}
 
   /// Parse the whole condition of an `if` / `elsif` / `unless` tag.
-  class conditionOf: seg :: Segment -> Expr =>
+  class conditionOf: seg :: LiquidSegment -> LiquidExpr =>
     {cond, rest} := self condition: seg tokens rest seg: seg
     rest isEmpty
       ifFalse: [self failAt: rest first message: "Expected condition, got '{rest first value}'"]
@@ -192,7 +197,7 @@ typed Object subclass: Parser
       rest := rest rest
       self checkSize: seg
       seg kind =:= #text
-        ifTrue: [nodes := nodes addFirst: (TextNode new: #{#text => seg text})]
+        ifTrue: [nodes := nodes addFirst: (LiquidTextNode new: #{#text => seg text})]
         ifFalse: [
           seg kind =:= #output
             ifTrue: [
@@ -257,7 +262,7 @@ typed Object subclass: Parser
     ]
     {nodes reversed, rest, term, errs}
 
-  class unexpectedTag: seg :: Segment name: name :: String -> LiquidError =>
+  class unexpectedTag: seg :: LiquidSegment name: name :: String -> LiquidError =>
     known := #("elsif", "else", "endif", "endunless", "endfor", "endraw", "endcomment")
     (known includes: name)
       ifTrue: [
@@ -271,14 +276,14 @@ typed Object subclass: Parser
           detail: "Unknown tag '{name}'"
       ]
 
-  class outputNode: seg :: Segment html: html :: Boolean -> OutputNode =>
+  class outputNode: seg :: LiquidSegment html: html :: Boolean -> LiquidOutputNode =>
     {expr, isRaw, rest} := self filtered: seg tokens seg: seg html: html
     rest isEmpty
       ifFalse: [self failAt: rest first message: "Unexpected '{rest first value}' in output"]
-    OutputNode new: #{#expr => expr, #isEscaped => (html and: [isRaw not])}
+    LiquidOutputNode new: #{#expr => expr, #isEscaped => (html and: [isRaw not])}
 
   /// `render 'name', x: value, y: value`.
-  class renderNode: seg :: Segment -> RenderNode =>
+  class renderNode: seg :: LiquidSegment -> LiquidRenderNode =>
     toks := seg tokens rest
     (toks isNotEmpty and: [toks first kind =:= #string])
       ifFalse: [self failSeg: seg message: "Expected 'render ""<name>""'"]
@@ -293,7 +298,7 @@ typed Object subclass: Parser
       args := args add: {rest rest first value displayString, value}
       rest := afterValue
     ]
-    RenderNode new: #{
+    LiquidRenderNode new: #{
       #name => toks first value displayString,
       #args => args,
       #line => seg line,
@@ -301,7 +306,7 @@ typed Object subclass: Parser
     }
 
   /// `if` / `unless`. Returns `{node, rest, errors}`.
-  class parseIf: seg :: Segment
+  class parseIf: seg :: LiquidSegment
       rest: input :: List
       depth: depth :: Integer
       html: html :: Boolean -> Tuple =>
@@ -310,7 +315,7 @@ typed Object subclass: Parser
     endName := "end" ++ name
     terms := #("elsif", "else", endName)
     errs := #()
-    cond := Literal new: #{#value => false}
+    cond := LiquidLiteral new: #{#value => false}
     [cond := self conditionOf: seg] on: Error do: [:e | errs := errs ++ #(e reason)]
     {body, rest, term, bodyErrs} := self parse: input terminators: terms depth: depth html: html
     errs := errs ++ bodyErrs
@@ -327,7 +332,7 @@ typed Object subclass: Parser
           term := nil
         ]
         ifFalse: [
-          elsifCond := Literal new: #{#value => false}
+          elsifCond := LiquidLiteral new: #{#value => false}
           tname =:= "elsif" ifTrue: [
             [elsifCond := self conditionOf: current]
               on: Error
@@ -362,20 +367,24 @@ typed Object subclass: Parser
         )
     ]
     {
-      IfNode new: #{#negate => (name =:= "unless"), #branches => branches, #elseBody => elseBody},
+      LiquidIfNode new: #{
+        #negate => (name =:= "unless"),
+        #branches => branches,
+        #elseBody => elseBody
+      },
       rest,
       errs
     }
 
   /// `for x in collection` ... `else` ... `endfor`. Returns `{node, rest, errors}`.
-  class parseFor: seg :: Segment
+  class parseFor: seg :: LiquidSegment
       rest: input :: List
       depth: depth :: Integer
       html: html :: Boolean -> Tuple =>
     self checkDepth: depth at: seg
     errs := #()
     varName := ""
-    collection := Literal new
+    collection := LiquidLiteral new
     collectionText := ""
     [
       toks := seg tokens rest
@@ -387,7 +396,7 @@ typed Object subclass: Parser
         self failAt: after first message: "Unsupported 'for' parameter '{after first value}'"
       ]
       collection := coll
-      collectionText := (coll isKindOf: VarRef) ifTrue: [coll text] ifFalse: ["literal"]
+      collectionText := (coll isKindOf: LiquidVarRef) ifTrue: [coll text] ifFalse: ["literal"]
     ] on: Error do: [:e | errs := errs ++ #(e reason)]
     {body, rest, term, bodyErrs} := self
       parse: input
@@ -427,7 +436,7 @@ typed Object subclass: Parser
         )
     ]
     {
-      ForNode new: #{
+      LiquidForNode new: #{
         #varName => varName,
         #collection => collection,
         #collectionText => collectionText,
@@ -450,7 +459,7 @@ typed Object subclass: Parser
   class maxTokens -> Integer => 1000
 
   /// Abort the whole parse when a single markup is longer than `maxTokens`.
-  class checkSize: seg :: Segment -> Nil =>
+  class checkSize: seg :: LiquidSegment -> Nil =>
     seg tokens size > self maxTokens ifTrue: [
       msg := "Expression too long (limit {self maxTokens} tokens)"
       Error
@@ -460,7 +469,7 @@ typed Object subclass: Parser
     nil
 
   /// Abort the whole parse when a block opens deeper than `maxDepth`.
-  class checkDepth: depth :: Integer at: seg :: Segment -> Nil =>
+  class checkDepth: depth :: Integer at: seg :: LiquidSegment -> Nil =>
     depth > self maxDepth ifTrue: [
       msg := "Nesting too deep (limit {self maxDepth})"
       Error

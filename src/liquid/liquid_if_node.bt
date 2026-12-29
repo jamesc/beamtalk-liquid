@@ -1,24 +1,24 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// IfNode — `if` / `unless` with `elsif` and `else`.
+/// LiquidIfNode — `if` / `unless` with `elsif` and `else`.
 ///
 /// `branches` is a list of `{condition, body}` pairs in source order. For
 /// `unless` (`negate`) the FIRST branch runs when its condition is falsy;
 /// `elsif` branches and `else` act as fallbacks, as in Solid.
-typed AstNode subclass: IfNode
+internal typed LiquidAstNode subclass: LiquidIfNode
   field: negate :: Boolean = false
   field: branches :: List = #()
-  field: elseBody :: List(AstNode) = #()
+  field: elseBody :: List(LiquidAstNode) = #()
 
-  children -> List(AstNode) =>
+  children -> List(LiquidAstNode) =>
     bodies := self.branches flatMap: [:branch :: Tuple |
       {_, body} := branch
       body
     ]
     bodies ++ self.elseBody
 
-  render: scope :: Scope -> Tuple =>
+  render: scope :: LiquidScope -> Tuple =>
     errs := #()
     chosen := nil
     index := 0
@@ -27,12 +27,12 @@ typed AstNode subclass: IfNode
         {cond, body} := branch
         {value, condErrs} := cond eval: scope
         errs := errs ++ condErrs
-        truth := Renderer truthy: value
+        truth := LiquidRenderer truthy: value
         pass := (index =:= 0 and: [self.negate]) ifTrue: [truth not] ifFalse: [truth]
         pass ifTrue: [chosen := body]
       ]
       index := index + 1
     ]
     body := chosen isNil ifTrue: [self.elseBody] ifFalse: [chosen]
-    {text, bodyErrs} := Renderer renderAll: body scope: scope
+    {text, bodyErrs} := LiquidRenderer renderAll: body scope: scope
     {text, errs ++ bodyErrs}

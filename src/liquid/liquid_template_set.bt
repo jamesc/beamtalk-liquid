@@ -1,18 +1,19 @@
 // Copyright 2026 James Casey
 // SPDX-License-Identifier: Apache-2.0
 
-/// TemplateSet — templates that can `render` each other, from `Liquid parseAll:options:`.
+/// LiquidTemplateSet — templates that can `render` each other, from `Liquid parseAll:options:`.
 ///
 /// The names are those that the program gave. A template can't get at anything else: there are no
 /// files behind them.
-typed Value subclass: TemplateSet
-  field: templates :: Dictionary(String, List(AstNode)) = #{}
+typed Value subclass: LiquidTemplateSet
+  /// What was parsed. For liquid itself: the classes in it are internal, so the type names none.
+  field: templates :: Dictionary(String, List) = #{}
 
   names -> List(String) => self.templates keys sort
 
   /// The template `name`, or an error that names those there are.
-  at: name :: String -> Template =>
+  at: name :: String -> LiquidTemplate =>
     nodes := self.templates
       at: name
       ifAbsent: [Error signal: "No template '{name}', only: {self names join: ", "}"]
-    Template new: #{#name => name, #nodes => nodes, #templates => self.templates}
+    LiquidTemplate new: #{#name => name, #nodes => nodes, #templates => self.templates}
