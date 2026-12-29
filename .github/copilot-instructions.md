@@ -9,6 +9,7 @@ This is a [Beamtalk](https://www.beamtalk.dev) project that compiles to the BEAM
 
 - Source files use `.bt` extension and live in `src/`
 - Tests use BUnit (TestCase subclasses) and live in `test/`
+- In a `TestCase` method, assert with `self assert:equals:` and friends; `// =>` is not checked there (it is for `.btscript` files and doc examples)
 - Build output goes to `_build/` (gitignored)
 - Package manifest is `beamtalk.toml`
 
@@ -19,7 +20,7 @@ This is a [Beamtalk](https://www.beamtalk.dev) project that compiles to the BEAM
 - Use `//` for line comments
 - Implicit returns (last expression is the return value)
 - Use `^` only for early returns, never on the last expression
-- Newlines separate statements (no periods)
+- Newlines separate statements (a trailing `.` is optional)
 - One class per `.bt` file, named in snake_case after the class (`CheckRegistry` → `check_registry.bt`)
 - `Value subclass:` declares immutable `field:` slots, `Actor subclass:` declares mutable `state:` slots, and `Object subclass:` holds no instance data
 - Type annotations use `::` (`field: x :: Integer = 0`); equality is `=:=` (strict) or `==` (loose), never `=`

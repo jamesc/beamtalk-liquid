@@ -16,7 +16,7 @@ typed Object subclass: Liquid
   /// Parse a template. All lex and parse errors are collected: the
   /// returned LiquidError describes the first (by position) and
   /// `errors` lists them all.
-  class parse: source :: String -> Result =>
+  class parse: source :: String -> Result(Template, LiquidError) =>
     {segs, lexErrs} := Lexer tokenize: source
     {nodes, parseErrs} := Parser parseAll: segs
     errs := (lexErrs ++ parseErrs) sort: [:a :: LiquidError :b :: LiquidError |

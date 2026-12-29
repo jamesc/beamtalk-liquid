@@ -4,15 +4,16 @@
 /// Template — a parsed template. Parse once with `Liquid parse:`, render
 /// many times.
 typed Value subclass: Template
-  field: nodes :: List = #()
+  field: nodes :: List(AstNode) = #()
 
   /// Render with `vars`. Undefined variables render as empty text.
-  render: vars :: Dictionary -> Result => self render: vars options: #{}
+  render: vars :: Dictionary -> Result(String, LiquidError) =>
+    self render: vars options: #{}
 
   /// Render with options. Supported: `#{#strictVariables => Boolean}`; when
   /// true, an undefined variable is recorded as an error and `render:`
   /// returns it (the partial text is not returned).
-  render: vars :: Dictionary options: opts :: Dictionary -> Result =>
+  render: vars :: Dictionary options: opts :: Dictionary -> Result(String, LiquidError) =>
     unknown := opts keys reject: [:k :: Object | k =:= #strictVariables]
     unknown isEmpty ifFalse: [
       ^Result error: (LiquidError

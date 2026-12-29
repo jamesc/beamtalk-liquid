@@ -324,7 +324,7 @@ typed Object subclass: Parser
       toks := seg tokens rest
       (toks size >= 2 and: [toks first kind =:= #ident and: [toks rest first isIdent: "in"]])
         ifFalse: [self failSeg: seg message: "Expected 'for <name> in <collection>'"]
-      varName := toks first value
+      varName := toks first value displayString
       {coll, after} := self primary: toks rest rest seg: seg
       after isEmpty ifFalse: [
         self failAt: after first message: "Unsupported 'for' parameter '{after first value}'"

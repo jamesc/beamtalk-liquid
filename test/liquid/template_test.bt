@@ -67,7 +67,8 @@ TestCase subclass: TemplateTest
     self assert: r error column equals: 5
 
   testStrictAccumulatesAllErrors =>
-    // Solid's test: `a{{ var1 }} {{ var2 }}b` gives two errors at columns 5 and 16: the position of the variable, not the opener.
+    // Solid's test: `a{{ var1 }} {{ var2 }}b` gives two errors at columns 5 and 16: the position
+    // of the variable, not the opener.
     r := TemplateTest strict: "a\{\{ var1 }} \{\{ var2 }}b" vars: #{}
     self
       assert: r error count
