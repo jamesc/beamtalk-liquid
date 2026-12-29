@@ -151,6 +151,37 @@ set := (Liquid parseAll: #{
 - An error says in which `template` it is, and `message` names it:
   `parse in 'line' at 1:4: Expression expected`.
 
+### Pieces
+
+A page that sends only what changed needs the fixed text of a template apart
+from what is put into it:
+
+```beamtalk
+t := (Liquid parse: "<h1>\{\{ name }}</h1><ol>\{% for x in xs %}<li>\{\{ x }}</li>\{% endfor %}</ol>" options: #{#html => true}) unwrap
+t shell
+// => #("<h1>", "</h1><ol>", "</ol>")
+t parts: #{"name" => "A", "xs" => #(1, 2)}
+// => Result ok: #("A", #("<li>1</li>", "<li>2</li>"))
+```
+
+- **`Template shell`** takes no variables, so it is the same for every render. It has one text more than there are parts, `""` where two
+  parts touch or one is at an end.
+- **`Template parts: vars`** (and `parts: vars options: opts`) has one part for each
+  output and each tag at the top level, always at the same place. An `if` or
+  `unless` is a String, `""` if nothing in it is taken. A `for` is always a list
+  with one String for each item; with nothing to go through it is a list with its
+  `else`, or an empty one.
+- **A `render` at the top level is no part of its own:** the text and the parts of
+  its template take its place, so a `for` in it stays a list.
+- Put together, with the lists joined, the pieces are exactly what `render:`
+  answers. Whitespace control changes only the `shell`.
+
+**What to write for small updates.** A part is sent whole if anything in it
+changes, and so is an entry of a `for`. So keep an `if` around little: put the
+text and outputs beside it at the top level, and a long list in a `for` at the
+top level, or in a template that a `render` at the top level names. In an `if` or
+a `for` they are only text of that part.
+
 ### HTML
 
 A template is for plain text unless it is parsed with `#{#html => true}`. Then

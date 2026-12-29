@@ -25,11 +25,18 @@ typed AstNode subclass: ForNode
   children -> List(AstNode) => self.body ++ self.elseBody
 
   render: scope :: Scope -> Tuple =>
+    {entries, errs} := self entriesIn: scope
+    {entries join, errs}
+
+  /// Each item rendered on its own, or the `else` body as the only entry. Returns
+  /// `{texts, errors}`.
+  entriesIn: scope :: Scope -> Tuple =>
     {coll, errs} := self.collection eval: scope
     items := ForNode itemsOf: coll
     items isEmpty ifTrue: [
       {text, elseErrs} := Renderer renderAll: self.elseBody scope: scope
-      ^{text, errs ++ elseErrs}
+      entries := self.elseBody isEmpty ifTrue: [#()] ifFalse: [#(text)]
+      ^{entries, errs ++ elseErrs}
     ]
     parent := scope vars at: "forloop" ifAbsent: [nil]
     total := items size
@@ -54,4 +61,4 @@ typed AstNode subclass: ForNode
       bodyErrs isEmpty ifFalse: [errChunks := errChunks addFirst: bodyErrs]
       position := position + 1
     ]
-    {pieces reversed join, errChunks reversed flatten}
+    {pieces reversed, errChunks reversed flatten}

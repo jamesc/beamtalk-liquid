@@ -1,0 +1,61 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// LiquidPieces — a template as the fixed text and what stands between it.
+///
+/// Each output and each tag of the top level is one part, whatever it renders to, so the text
+/// around the parts follows from the template alone. A `render` counts as what is in the template
+/// that it names: its text and its parts.
+typed Object subclass: LiquidPieces
+
+  /// The text around the parts: one more than there are parts, `""` between two that touch.
+  class shellOf: nodes :: List(AstNode)
+      templates: templates :: Dictionary(String, List(AstNode)) -> List(String) =>
+    done :: List(String) := #()
+    here := ""
+    nodes do: [:node :: AstNode |
+      node match: [
+        t :: TextNode -> here := here ++ t text;
+        r :: RenderNode -> [
+          inner := self shellOf: (templates at: r name) templates: templates
+          inner size > 1 ifTrue: [
+            done := (done add: here ++ inner first) ++ (inner rest take: inner size - 2)
+            here := ""
+          ]
+          here := here ++ inner last
+        ] value;
+        _ -> [
+          done := done add: here
+          here := ""
+        ] value
+      ]
+    ]
+    done add: here
+
+  /// What stands between that text. Returns `{parts, errors}`. A `for` is a list with one entry for
+  /// each item, or one for its `else`; all others are a String.
+  class partsOf: nodes :: List(AstNode) scope: scope :: Scope -> Tuple =>
+    parts :: List(String | List(String)) := #()
+    errs :: List(LiquidError) := #()
+    nodes do: [:node :: AstNode |
+      {more, moreErrs} := node match: [
+        _ :: TextNode -> {#(), #()};
+        r :: RenderNode -> self partsIn: r scope: scope;
+        f :: ForNode -> [
+          {entries, forErrs} := f entriesIn: scope
+          {#(entries), forErrs}
+        ] value;
+        _ -> [
+          {text, nodeErrs} := node render: scope
+          {#(text), nodeErrs}
+        ] value
+      ]
+      parts := parts ++ more
+      errs := errs ++ moreErrs
+    ]
+    {parts, errs}
+
+  class partsIn: render :: RenderNode scope: scope :: Scope -> Tuple =>
+    {inner, argErrs} := render scopeIn: scope
+    {parts, errs} := self partsOf: (scope templates at: render name) scope: inner
+    {parts, argErrs ++ (errs collect: [:e :: LiquidError | e in: render name])}

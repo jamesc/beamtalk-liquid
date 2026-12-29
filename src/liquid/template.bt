@@ -3,6 +3,9 @@
 
 /// Template — a parsed template. Parse once with `Liquid parse:`, render
 /// many times.
+///
+/// `render:` answers one String. `shell` and `parts:` answer the same in
+/// pieces, for a page that sends only what changed.
 typed Value subclass: Template
   /// Its name in a TemplateSet, or empty.
   field: name :: String = ""
@@ -18,25 +21,48 @@ typed Value subclass: Template
   /// true, an undefined variable is recorded as an error and `render:`
   /// returns it (the partial text is not returned).
   render: vars :: Dictionary options: opts :: Dictionary -> Result(String, LiquidError) =>
+    wrong := self wrongIn: opts
+    wrong isNil ifFalse: [^Result error: wrong]
+    {text, errs} := Renderer renderAll: self.nodes scope: (self scopeOf: vars options: opts)
+    errs isEmpty ifTrue: [Result ok: text] ifFalse: [Result error: (self errorOf: errs)]
+
+  /// The fixed text around the parts: one more than there are parts. It follows
+  /// from the template alone, so it is the same whatever is rendered.
+  shell -> List(String) =>
+    LiquidPieces shellOf: self.nodes templates: self.templates
+
+  /// What stands between the texts of `shell`: a String for each output and
+  /// tag at the top level, and for a `for` a list with an entry for each item.
+  parts: vars :: Dictionary -> Result(List(String | List(String)), LiquidError) =>
+    self parts: vars options: #{}
+
+  /// The same with the options of `render:options:`.
+  parts: vars :: Dictionary
+      options: opts :: Dictionary -> Result(List(String | List(String)), LiquidError) =>
+    wrong := self wrongIn: opts
+    wrong isNil ifFalse: [^Result error: wrong]
+    {parts, errs} := LiquidPieces partsOf: self.nodes scope: (self scopeOf: vars options: opts)
+    errs isEmpty ifTrue: [Result ok: parts] ifFalse: [Result error: (self errorOf: errs)]
+
+  scopeOf: vars :: Dictionary options: opts :: Dictionary -> Scope =>
+    Scope new: #{
+      #vars => vars,
+      #strict => (opts at: #strictVariables ifAbsent: [false]),
+      #templates => self.templates
+    }
+
+  errorOf: errs :: List(LiquidError) -> LiquidError =>
+    LiquidError fromList: (errs collect: [:e :: LiquidError | e in: self.name])
+
+  /// What is wrong with the options, or nil.
+  wrongIn: opts :: Dictionary -> LiquidError | Nil =>
     unknown := opts keys reject: [:k :: Object | k =:= #strictVariables]
-    unknown isEmpty ifFalse: [
-      ^Result error: (LiquidError
-        kind: #render
-        line: 1
-        column: 1
-        detail: "Unknown render option: {unknown first}"
-      )
-    ]
     strict := opts at: #strictVariables ifAbsent: [false]
-    (strict =:= true or: [strict =:= false]) ifFalse: [
-      ^Result error: (LiquidError
-        kind: #render
-        line: 1
-        column: 1
-        detail: "strictVariables must be a Boolean"
-      )
-    ]
-    scope := Scope new: #{#vars => vars, #strict => strict, #templates => self.templates}
-    {text, errs} := Renderer renderAll: self.nodes scope: scope
-    errs isEmpty ifTrue: [^Result ok: text]
-    Result error: (LiquidError fromList: (errs collect: [:e :: LiquidError | e in: self.name]))
+    detail := unknown isEmpty
+      ifFalse: ["Unknown render option: {unknown first}"]
+      ifTrue: [
+        (strict =:= true or: [strict =:= false])
+          ifTrue: [^nil]
+          ifFalse: ["strictVariables must be a Boolean"]
+      ]
+    LiquidError kind: #render line: 1 column: 1 detail: detail

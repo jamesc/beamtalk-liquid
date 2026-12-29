@@ -1,0 +1,142 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// `shell` and `parts:`: a template in pieces.
+TestCase subclass: PiecesTest
+
+  class template: source :: String -> Template => (Liquid parse: source) unwrap
+
+  class page: sources :: Dictionary -> Template =>
+    (Liquid parseAll: sources options: #{#html => true}) unwrap at: "page"
+
+  /// The pieces put together as `LivePage join:around:` does.
+  class join: shell :: List(String) around: parts :: List -> String =>
+    pairs := (1 to: parts size) collect: [:n |
+      html := (parts at: n) match: [
+        list :: List -> list join: "";
+        text -> text
+      ]
+      "{html}{shell at: n + 1}"
+    ]
+    shell first ++ (pairs join: "")
+
+  /// That the pieces of `t` fit each other and are what `render:` answers.
+  check: t :: Template vars: vars :: Dictionary =>
+    parts := (t parts: vars) unwrap
+    self assert: t shell size equals: parts size + 1
+    self assert: (PiecesTest join: t shell around: parts) equals: (t render: vars) unwrap
+
+  // ---- the shell
+  testATemplateIsThereAtOnceHoweverOftenOthersAreInIt =>
+    // Each of 60 renders the next twice: its text alone would be 2^60 pieces.
+    sources := (1 to: 59)
+      inject: #{"t60" => "x"}
+      into: [:all :i | all at: "t{i}" put: "\{% render 't{i + 1}' %}\{% render 't{i + 1}' %}"]
+    set := (Liquid parseAll: sources options: #{}) unwrap
+    self assert: (set at: "t1") name equals: "t1"
+    self assert: (set at: "t58") shell equals: #("xxxx")
+
+  testTextOnly =>
+    t := PiecesTest template: "a\{% comment %}x\{% endcomment %}b\{% raw %}\{\{ c }}\{% endraw %}"
+    self assert: t shell equals: #("ab\{\{ c }}")
+    self assert: (t parts: #{}) unwrap equals: #()
+
+  testAnEmptyTemplate =>
+    t := PiecesTest template: ""
+    self assert: t shell equals: #("")
+    self assert: (t parts: #{}) unwrap equals: #()
+
+  testPartsThatTouchHaveEmptyTextAround =>
+    t := PiecesTest template: "\{\{ a }}\{\{ b }}"
+    self assert: t shell equals: #("", "", "")
+    self assert: (t parts: #{"a" => 1, "b" => 2}) unwrap equals: #("1", "2")
+
+  testWhitespaceControlIsInTheShell =>
+    t := PiecesTest template: "a  \{%- if x -%}  b  \{%- endif -%}  c \{\{- y }} d"
+    self assert: t shell equals: #("a", "c", " d")
+    self assert: (t parts: #{"x" => true, "y" => " "}) unwrap equals: #("b", " ")
+    self assert: (t parts: #{}) unwrap equals: #("", "")
+
+  // ---- the parts
+  testAnIfIsOnePartWhateverIsTaken =>
+    t := PiecesTest
+      template: "<\{% if a %}A\{\{ x }}\{% elsif b %}B\{% endif %}>\{% unless a %}U\{% endunless %}"
+    self assert: t shell equals: #("<", ">", "")
+    self assert: (t parts: #{"a" => 1, "x" => 2}) unwrap equals: #("A2", "")
+    self assert: (t parts: #{"b" => 1}) unwrap equals: #("B", "U")
+    self assert: (t parts: #{}) unwrap equals: #("", "U")
+
+  testAForIsAlwaysAList =>
+    t := PiecesTest
+      template: "\{% for x in xs %}\{\{ forloop.index }}\{\{ x }};\{% else %}none\{% endfor %}"
+    self assert: (t parts: #{"xs" => #("a", "b")}) unwrap equals: #(#("1a;", "2b;"))
+    self assert: (t parts: #{"xs" => #()}) unwrap equals: #(#("none"))
+    self assert: (t parts: #{"xs" => "one"}) unwrap equals: #(#("1one;"))
+    bare := PiecesTest template: "\{% for x in xs %}\{\{ x }}\{% endfor %}"
+    self assert: (bare parts: #{}) unwrap equals: #(#())
+
+  testAForInABlockIsTextOfThatPart =>
+    t := PiecesTest template: "\{% if a %}\{% for x in xs %}\{\{ x }}\{% endfor %}\{% endif %}"
+    self assert: (t parts: #{"a" => 1, "xs" => #(1, 2)}) unwrap equals: #("12")
+
+  // ---- render
+  testARenderAtTheTopIsItsPieces =>
+    t := PiecesTest page: #{
+      "page" => "<main>\{% render 'list', rows: xs, name: 'N' %}</main>\{% render 'foot' %}!",
+      "list" => "<h2>\{\{ name }}</h2><ol>\{% for r in rows %}<li>\{\{ r }}</li>\{% endfor %}</ol>",
+      "foot" => "<p>foot</p>"
+    }
+    self
+      assert: t shell
+      equals: #("<main><h2>", "</h2><ol>", "</ol></main><p>foot</p>!")
+    self
+      assert: (t parts: #{"xs" => #("<", 2)}) unwrap
+      equals: #("N", #("<li>&lt;</li>", "<li>2</li>"))
+
+  testRendersSideBySideAndInEachOther =>
+    t := PiecesTest page: #{
+      "page" => "\{% render 'a', x: 1 %}\{% render 'a', x: 2 %}\{% render 'one', x: 3 %}",
+      "a" => "(\{% render 'one', x: x %}-\{\{ x }})",
+      "one" => "\{\{ x }}"
+    }
+    self assert: t shell equals: #("(", "-", ")(", "-", ")", "")
+    self assert: (t parts: #{}) unwrap equals: #("1", "1", "2", "2", "3")
+    self check: t vars: #{}
+
+  // ---- the same as `render:`, for every way through
+  testPiecesAreTheRenderForEveryWay =>
+    t := PiecesTest page: #{
+      "page" => " \{%- if a -%} \{\{ s }} \{%- elsif b %} b \{% else %}\{% render 'box', s: s %}\{% endif -%}\n<ol class=""\{\{ s }}"">\n\{%- for x in xs %} <li>\{\{ x }}\{% unless forloop.last %},\{% endunless %}</li>\n\{% else %}none\{%- endfor %}\n</ol>\{% render 'box', s: s, xs: xs -%} \{\{ s }}\{\{ s | raw }}",
+      "box" => "[\{\{ s }}\{% for x in xs %}\{\{ x }}\{% endfor %}] "
+    }
+    shell := t shell
+    #(nil, true) do: [:a |
+      #(nil, true) do: [:b |
+        #(#(), #(1), #("<", "&", 3)) do: [:xs |
+          #("", " ", "<b title=""x"">") do: [:s |
+            self check: t vars: #{"a" => a, "b" => b, "xs" => xs, "s" => s}
+            self assert: t shell equals: shell
+          ]
+        ]
+      ]
+    ]
+
+  // ---- errors
+  testStrictErrorsAreThoseOfRender =>
+    t := PiecesTest page: #{
+      "page" => "\{\{ a }}\{% for x in b %}\{% endfor %}\{% render 'box', y: c %}\{% if d %}\{% endif %}",
+      "box" => "\{\{ y }}\{\{ z }}"
+    }
+    strict := #{#strictVariables => true}
+    e := (t parts: #{} options: strict) error
+    self
+      assert: e errors
+      equals: (t render: #{} options: strict) error errors
+    self
+      assert: (e errors collect: [:x :: LiquidError | x template])
+      equals: #("page", "page", "page", "box", "page")
+
+  testOptionsAreChecked =>
+    t := PiecesTest template: "x"
+    self assert: (t parts: #{} options: #{#nope => 1}) isError
+    self assert: (t parts: #{} options: #{#strictVariables => 1}) isError
