@@ -376,6 +376,16 @@ internal typed Object subclass: LiquidParser
       errs
     }
 
+  /// Whether any of `nodes`, or one inside them, reads `forloop`.
+  class readsForloop: nodes :: List(LiquidAstNode) -> Boolean =>
+    nodes anySatisfy: [:node :: LiquidAstNode |
+      (node exprs anySatisfy: [:e :: LiquidExpr |
+        e refs anySatisfy: [:ref :: LiquidVarRef | ref root =:= "forloop"]
+      ]
+      )
+        or: [self readsForloop: node children]
+    ]
+
   /// `for x in collection` ... `else` ... `endfor`. Returns `{node, rest, errors}`.
   class parseFor: seg :: LiquidSegment
       rest: input :: List
@@ -440,6 +450,7 @@ internal typed Object subclass: LiquidParser
         #varName => varName,
         #collection => collection,
         #collectionText => collectionText,
+        #usesForloop => (self readsForloop: body),
         #body => body,
         #elseBody => elseBody
       },

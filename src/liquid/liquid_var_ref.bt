@@ -21,8 +21,14 @@ internal typed LiquidExpr subclass: LiquidVarRef
     index := 0
     self.parts do: [:part :: LiquidExpr |
       defined ifTrue: [
-        {key, partErrs} := part eval: scope
-        errs := errs ++ partErrs
+        key := part match: [
+          constant :: LiquidLiteral -> constant value;
+          _ -> [
+            {value, partErrs} := part eval: scope
+            errs := errs ++ partErrs
+            value
+          ] value
+        ]
         {found, value} := (index =:= 0)
           ifTrue: [LiquidRenderer lookup: scope vars key: key]
           ifFalse: [LiquidRenderer lookup: current key: key]

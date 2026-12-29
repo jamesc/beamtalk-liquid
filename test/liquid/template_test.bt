@@ -103,6 +103,12 @@ TestCase subclass: TemplateTest
   testStrictListIndexOutOfRangeIsUndefined =>
     self assert: (TemplateTest strict: "\{\{ xs[5] }}" vars: #{"xs" => #(1)}) isError
 
+  testStrictChecksTheVariableInASubscript =>
+    r := TemplateTest strict: "\{\{ m[typo] }}" vars: #{"m" => #{"a" => 1}}
+    self
+      assert: (r error errors collect: [:e :: LiquidError | e detail])
+      equals: #("Undefined variable: typo", "Undefined variable: m[...]")
+
   testStrictChecksConditionVariables =>
     r := TemplateTest strict: "\{% if typo %}x\{% endif %}" vars: #{}
     self assert: r error kind equals: #undefined_variable
