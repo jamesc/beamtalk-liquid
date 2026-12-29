@@ -77,10 +77,15 @@ typed Object subclass: Parser
       rest
     }
 
-  /// An expression with optional `| filter: arg, arg` stages.
-  class filtered: toks :: List seg: seg :: Segment -> Tuple =>
+  /// An expression with optional `| filter: arg, arg` stages. Returns `{expr, isRaw, rest}`.
+  ///
+  /// In HTML mode the value is escaped once, after its last filter, so `escape` has nothing to do
+  /// and is left out. With `raw`, which exists only there and has to be the last one, nothing is
+  /// escaped after it, so then `escape` stays.
+  class filtered: toks :: List seg: seg :: Segment html: html :: Boolean -> Tuple =>
     {base, rest} := self primary: toks seg: seg
     filters := #()
+    isRaw := false
     [rest isNotEmpty and: [rest first isOp: "|"]] whileTrue: [
       pipe := rest first
       rest := rest rest
@@ -88,6 +93,7 @@ typed Object subclass: Parser
         ifTrue: [self failAt: pipe message: "Filter expected"]
       nameTok := rest first
       rest := rest rest
+      isRaw ifTrue: [self failAt: nameTok message: "'raw' must be the last filter"]
       args := #()
       (rest isNotEmpty and: [rest first isOp: ":"]) ifTrue: [
         colon := rest first
@@ -104,7 +110,8 @@ typed Object subclass: Parser
             ifFalse: [more := false]
         ]
       ]
-      arity := Filters arity: nameTok value
+      isRaw := html and: [nameTok value =:= "raw"]
+      arity := isRaw ifTrue: [{0, 0}] ifFalse: [Filters arity: nameTok value]
       arity isNil ifTrue: [
         self failKind: #unknown_filter at: nameTok message: "Unknown filter '{nameTok value}'"
       ]
@@ -114,18 +121,22 @@ typed Object subclass: Parser
           failAt: nameTok
           message: "Wrong number of arguments to '{nameTok value}' (expected {lo} to {hi}, got {args size})"
       ]
-      filters := filters
-        ++ #(
-          FilterCall new: #{
-            #name => nameTok value,
-            #args => args,
-            #line => nameTok line,
-            #column => nameTok column
-          }
-        )
+      isRaw ifFalse: [
+        filters := filters
+          ++ #(
+            FilterCall new: #{
+              #name => nameTok value,
+              #args => args,
+              #line => nameTok line,
+              #column => nameTok column
+            }
+          )
+      ]
     ]
-    filters isEmpty ifTrue: [^{base, rest}]
-    {Filtered new: #{#base => base, #filters => filters}, rest}
+    (html and: [isRaw not])
+      ifTrue: [filters := filters reject: [:f :: FilterCall | f name =:= "escape"]]
+    filters isEmpty ifTrue: [^{base, isRaw, rest}]
+    {Filtered new: #{#base => base, #filters => filters}, isRaw, rest}
 
   class isComparison: t :: Token -> Boolean =>
     (t kind =:= #op and: [#("==", "!=", "<>", "<", ">", "<=", ">=") includes: t value])
@@ -168,7 +179,10 @@ typed Object subclass: Parser
 
   /// Parse segments until one of the `terminators` tags (or the end).
   /// Returns `{nodes, rest, terminatorSegment | nil, errors}`.
-  class parse: segs :: List terminators: terms :: List depth: depth :: Integer -> Tuple =>
+  class parse: segs :: List
+      terminators: terms :: List
+      depth: depth :: Integer
+      html: html :: Boolean -> Tuple =>
     rest := segs
     nodes := #()
     errs := #()
@@ -182,7 +196,7 @@ typed Object subclass: Parser
         ifFalse: [
           seg kind =:= #output
             ifTrue: [
-              [nodes := nodes addFirst: (self outputNode: seg)]
+              [nodes := nodes addFirst: (self outputNode: seg html: html)]
                 on: Error
                 do: [:e | errs := errs ++ #(e reason)]
             ]
@@ -205,7 +219,11 @@ typed Object subclass: Parser
                     ifFalse: [
                       (name =:= "if" or: [name =:= "unless"])
                         ifTrue: [
-                          {node, afterIf, ifErrs} := self parseIf: seg rest: rest depth: depth + 1
+                          {node, afterIf, ifErrs} := self
+                            parseIf: seg
+                            rest: rest
+                            depth: depth + 1
+                            html: html
                           nodes := nodes addFirst: node
                           rest := afterIf
                           errs := errs ++ ifErrs
@@ -217,6 +235,7 @@ typed Object subclass: Parser
                                 parseFor: seg
                                 rest: rest
                                 depth: depth + 1
+                                html: html
                               nodes := nodes addFirst: forNode
                               rest := afterFor
                               errs := errs ++ forErrs
@@ -244,14 +263,17 @@ typed Object subclass: Parser
           detail: "Unknown tag '{name}'"
       ]
 
-  class outputNode: seg :: Segment -> OutputNode =>
-    {expr, rest} := self filtered: seg tokens seg: seg
+  class outputNode: seg :: Segment html: html :: Boolean -> OutputNode =>
+    {expr, isRaw, rest} := self filtered: seg tokens seg: seg html: html
     rest isEmpty
       ifFalse: [self failAt: rest first message: "Unexpected '{rest first value}' in output"]
-    OutputNode new: #{#expr => expr}
+    OutputNode new: #{#expr => expr, #isEscaped => (html and: [isRaw not])}
 
   /// `if` / `unless`. Returns `{node, rest, errors}`.
-  class parseIf: seg :: Segment rest: input :: List depth: depth :: Integer -> Tuple =>
+  class parseIf: seg :: Segment
+      rest: input :: List
+      depth: depth :: Integer
+      html: html :: Boolean -> Tuple =>
     self checkDepth: depth at: seg
     name := seg tagName ifNil: [""]
     endName := "end" ++ name
@@ -259,7 +281,7 @@ typed Object subclass: Parser
     errs := #()
     cond := Literal new: #{#value => false}
     [cond := self conditionOf: seg] on: Error do: [:e | errs := errs ++ #(e reason)]
-    {body, rest, term, bodyErrs} := self parse: input terminators: terms depth: depth
+    {body, rest, term, bodyErrs} := self parse: input terminators: terms depth: depth html: html
     errs := errs ++ bodyErrs
     branches := #({cond, body})
     elseBody := #()
@@ -284,6 +306,7 @@ typed Object subclass: Parser
             parse: rest
             terminators: terms
             depth: depth
+            html: html
           errs := errs ++ clauseErrs
           rest := afterClause
           term := nextTerm
@@ -314,7 +337,10 @@ typed Object subclass: Parser
     }
 
   /// `for x in collection` ... `else` ... `endfor`. Returns `{node, rest, errors}`.
-  class parseFor: seg :: Segment rest: input :: List depth: depth :: Integer -> Tuple =>
+  class parseFor: seg :: Segment
+      rest: input :: List
+      depth: depth :: Integer
+      html: html :: Boolean -> Tuple =>
     self checkDepth: depth at: seg
     errs := #()
     varName := ""
@@ -332,7 +358,11 @@ typed Object subclass: Parser
       collection := coll
       collectionText := (coll isKindOf: VarRef) ifTrue: [coll text] ifFalse: ["literal"]
     ] on: Error do: [:e | errs := errs ++ #(e reason)]
-    {body, rest, term, bodyErrs} := self parse: input terminators: #("else", "endfor") depth: depth
+    {body, rest, term, bodyErrs} := self
+      parse: input
+      terminators: #("else", "endfor")
+      depth: depth
+      html: html
     errs := errs ++ bodyErrs
     elseBody := #()
     closed := false
@@ -349,6 +379,7 @@ typed Object subclass: Parser
             parse: rest
             terminators: #("else", "endfor")
             depth: depth
+            html: html
           errs := errs ++ clauseErrs
           rest := afterClause
           term := nextTerm
@@ -410,10 +441,10 @@ typed Object subclass: Parser
   /// Parse all segments. Returns `{nodes, errors}`. If nesting exceeds
   /// `maxDepth` the result is `{#(), #(nestingError)}`: parsing stops at that
   /// point rather than reporting an "unclosed" error for every ancestor.
-  class parseAll: segs :: List -> Tuple =>
+  class parseAll: segs :: List html: html :: Boolean -> Tuple =>
     result := {#(), #()}
     [
-      {nodes, _rest, _term, errs} := self parse: segs terminators: #() depth: 0
+      {nodes, _rest, _term, errs} := self parse: segs terminators: #() depth: 0 html: html
       result := {nodes, errs}
     ]
       on: Error
