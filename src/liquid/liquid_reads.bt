@@ -1,0 +1,69 @@
+// Copyright 2026 James Casey
+// SPDX-License-Identifier: Apache-2.0
+
+/// LiquidReads — finds all that a template reads, in every branch, without rendering it.
+internal typed Object subclass: LiquidReads
+
+  /// All that `nodes` read. `names` says what a name stands for that is not given by the program.
+  /// `owner` is the template that a `render` is in, or empty in the outermost one.
+  class in: nodes :: List(LiquidAstNode)
+      names: names :: Dictionary(String, LiquidRead)
+      owner: owner :: String
+      templates: templates :: Dictionary(String, List(LiquidAstNode)) -> List(LiquidRead) =>
+    nodes flatMap: [:node :: LiquidAstNode |
+      own := node exprs flatMap: [:e :: LiquidExpr |
+        e refs collect: [:ref :: LiquidVarRef | self placeOf: ref names: names owner: owner]
+      ]
+      inner := node match: [
+        f :: LiquidForNode -> [
+          entry := (self placeOf: f collection names: names owner: owner) step: #each
+          inLoop := names at: f varName put: entry |> at: "forloop" put: (self forloopIn: names)
+          (self in: f body names: inLoop owner: owner templates: templates)
+            ++ (self in: f elseBody names: names owner: owner templates: templates)
+        ] value;
+        r :: LiquidRenderNode -> [
+          handed :: Dictionary(String, LiquidRead) := #{}
+          r args do: [:arg |
+            {name, expr} := arg
+            handed := handed at: name put: (self placeOf: expr names: names owner: owner)
+          ]
+          self in: (templates at: r name) names: handed owner: r name templates: templates
+        ] value;
+        _ -> self in: node children names: names owner: owner templates: templates
+      ]
+      own ++ inner
+    ]
+
+  class placeOf: expr :: LiquidExpr
+      names: names :: Dictionary(String, LiquidRead)
+      owner: owner :: String -> LiquidRead =>
+    expr match: [
+      ref :: LiquidVarRef -> [
+        root := ref root
+        start := names
+          at: root
+          ifAbsent: [
+            owner isEmpty
+              ifTrue: [LiquidRead given: root]
+              ifFalse: [LiquidRead notHanded: root to: owner]
+          ]
+        ref parts rest
+          inject: start
+          into: [:place :: LiquidRead :part :: LiquidExpr |
+            place
+              step: (part match: [
+                key :: LiquidLiteral -> key value;
+                _ -> #any
+              ]
+              )
+          ]
+      ] value;
+      constant :: LiquidLiteral -> LiquidRead constant: constant value as: "a literal";
+      _ -> LiquidRead constant: nil as: "a value"
+    ]
+
+  /// A `forloop` with all that it has, inside the one in `names` if there is one.
+  class forloopIn: names :: Dictionary(String, LiquidRead) -> LiquidRead =>
+    around := names at: "forloop" ifAbsent: [nil]
+    parent := around isNil ifTrue: [nil] ifFalse: [around start]
+    LiquidRead constant: (LiquidForNode forloopAt: 0 of: 1 in: parent name: "") as: "forloop"

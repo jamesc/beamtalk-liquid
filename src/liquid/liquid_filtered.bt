@@ -23,3 +23,9 @@ internal typed LiquidExpr subclass: LiquidFiltered
       value := result
     ]
     {value, errs}
+
+  refs -> List(LiquidVarRef) =>
+    self.base refs
+      ++ (self.filters
+        flatMap: [:f :: LiquidFilterCall | f args flatMap: [:a :: LiquidExpr | a refs]]
+      )

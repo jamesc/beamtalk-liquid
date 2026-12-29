@@ -16,3 +16,5 @@ internal typed LiquidAstNode subclass: LiquidOutputNode
       ifTrue: [LiquidFilters escape: value]
       ifFalse: [LiquidRenderer stringify: value]
     {text, errs}
+
+  exprs -> List(LiquidExpr) => #(self.expr)

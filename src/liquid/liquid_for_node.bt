@@ -22,6 +22,25 @@ internal typed LiquidAstNode subclass: LiquidForNode
       _ -> #(value)
     ]
 
+  /// The `forloop` of the item at `position`, from 0 on. `parent` is that of the loop around it.
+  class forloopAt: position :: Integer
+      of: total :: Integer
+      in: parent :: Object | Nil
+      name: name :: String -> Dictionary(String, Object | Nil) =>
+    #{
+      "index" => position + 1,
+      "index0" => position,
+      "rindex" => total - position,
+      "rindex0" => total - position - 1,
+      "first" => position =:= 0,
+      "last" => position =:= (total - 1),
+      "length" => total,
+      "parentloop" => parent,
+      "name" => name
+    }
+
+  exprs -> List(LiquidExpr) => #(self.collection)
+
   children -> List(LiquidAstNode) => self.body ++ self.elseBody
 
   render: scope :: LiquidScope -> Tuple =>
@@ -44,17 +63,11 @@ internal typed LiquidAstNode subclass: LiquidForNode
     errChunks := #(errs)
     position := 0
     items do: [:item :: Object |
-      forloop := #{
-        "index" => position + 1,
-        "index0" => position,
-        "rindex" => total - position,
-        "rindex0" => total - position - 1,
-        "first" => position =:= 0,
-        "last" => position =:= (total - 1),
-        "length" => total,
-        "parentloop" => parent,
-        "name" => "{self.varName}-{self.collectionText}"
-      }
+      forloop := LiquidForNode
+        forloopAt: position
+        of: total
+        in: parent
+        name: "{self.varName}-{self.collectionText}"
       inner := (scope bind: self.varName to: item) bind: "forloop" to: forloop
       {text, bodyErrs} := LiquidRenderer renderAll: self.body scope: inner
       pieces := pieces addFirst: text

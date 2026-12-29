@@ -23,3 +23,5 @@
   `{% render 'name', x: value %}`. `LiquidError` has the field `template`.
 - A template in pieces, for a page that sends only what changed: `LiquidTemplate shell`
   and `parts:`.
+- `LiquidTemplate missingIn: vars` and `reads`: which variables a template reads, so
+  that a test can compare them with what a page gives.

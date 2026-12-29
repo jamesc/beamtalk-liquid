@@ -9,3 +9,6 @@ internal typed Value subclass: LiquidAstNode
 
   /// The nodes in it, of every branch.
   children -> List(LiquidAstNode) => #()
+
+  /// The expressions of the node itself, without those of its `children`.
+  exprs -> List(LiquidExpr) => #()

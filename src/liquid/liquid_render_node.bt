@@ -28,3 +28,9 @@ internal typed LiquidAstNode subclass: LiquidRenderNode
     {inner, argErrs} := self scopeIn: scope
     {text, errs} := LiquidRenderer renderAll: (scope templates at: self.name) scope: inner
     {text, argErrs ++ (errs collect: [:e :: LiquidError | e in: self.name])}
+
+  exprs -> List(LiquidExpr) =>
+    self.args collect: [:arg |
+      {_, expr} := arg
+      expr
+    ]

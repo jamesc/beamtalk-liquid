@@ -57,3 +57,5 @@ internal typed LiquidExpr subclass: LiquidCompare
       errs := errs ++ #(LiquidError kind: #render line: self.line column: self.column detail: err)
     ]
     {result, errs}
+
+  refs -> List(LiquidVarRef) => self.left refs ++ self.right refs

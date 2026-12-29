@@ -18,3 +18,5 @@ internal typed LiquidExpr subclass: LiquidLogic
     rt := LiquidRenderer truthy: r
     value := self.op =:= "and" ifTrue: [lt and: [rt]] ifFalse: [lt or: [rt]]
     {value, e1 ++ e2}
+
+  refs -> List(LiquidVarRef) => self.left refs ++ self.right refs

@@ -42,3 +42,13 @@ internal typed LiquidExpr subclass: LiquidVarRef
         )
     ]
     {nil, errs}
+
+  /// The name of the variable itself, without the path.
+  root -> String =>
+    self.parts first match: [
+      name :: LiquidLiteral -> name value displayString;
+      _ -> ""
+    ]
+
+  refs -> List(LiquidVarRef) =>
+    #(self) ++ (self.parts flatMap: [:part :: LiquidExpr | part refs])
