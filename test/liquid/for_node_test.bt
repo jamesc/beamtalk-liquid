@@ -167,3 +167,24 @@ TestCase subclass: ForNodeTest
     j := ForNodeTest run: "\{\{ xs | join: ""-"" | size }}" vars: #{"xs" => items}
     self assert: j isOk
     self assert: (((Time monotonic: #millisecond) - start) < 30000)
+
+  /// `forloop` is made only for a loop that reads it, wherever in it that is.
+  testForloopIsThereWhereverItIsRead =>
+    vars := #{"xs" => #(1, 2)}
+    #(
+      {"\{% for x in xs %}\{% if forloop.first %}a\{% endif %}\{% endfor %}", "a"},
+      {"\{% for x in xs %}\{\{ y | default: forloop.index }}\{% endfor %}", "12"},
+      {"\{% for x in xs %}\{\{ xs[forloop.index0] }}\{% endfor %}", "12"},
+      {
+        "\{% for x in xs %}\{% for y in xs %}\{\{ forloop.parentloop.index }}\{% endfor %}\{% endfor %}",
+        "1122"
+      },
+      {
+        "\{% for x in xs %}\{% for y in xs %}-\{% endfor %}\{\{ forloop.index }}\{% endfor %}",
+        "--1--2"
+      }
+    )
+      do: [:pair |
+        {source, expected} := pair
+        self assert: ((Liquid parse: source) unwrap render: vars) unwrap equals: expected
+      ]

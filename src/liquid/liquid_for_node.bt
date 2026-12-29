@@ -10,6 +10,9 @@ internal typed LiquidAstNode subclass: LiquidForNode
   field: varName :: String = ""
   field: collection :: LiquidExpr = LiquidLiteral new
   field: collectionText :: String = ""
+  /// Whether the body reads `forloop`, also as the `parentloop` of one inside. If not, a render
+  /// need not make it for each item.
+  field: usesForloop :: Boolean = true
   field: body :: List(LiquidAstNode) = #()
   field: elseBody :: List(LiquidAstNode) = #()
 
@@ -59,16 +62,19 @@ internal typed LiquidAstNode subclass: LiquidForNode
     ]
     parent := scope vars at: "forloop" ifAbsent: [nil]
     total := items size
+    name := "{self.varName}-{self.collectionText}"
     pieces := #()
     errChunks := #(errs)
     position := 0
     items do: [:item :: Object |
-      forloop := LiquidForNode
-        forloopAt: position
-        of: total
-        in: parent
-        name: "{self.varName}-{self.collectionText}"
-      inner := (scope bind: self.varName to: item) bind: "forloop" to: forloop
+      bound := scope bind: self.varName to: item
+      inner := self.usesForloop
+        ifTrue: [
+          bound
+            bind: "forloop"
+            to: (LiquidForNode forloopAt: position of: total in: parent name: name)
+        ]
+        ifFalse: [bound]
       {text, bodyErrs} := LiquidRenderer renderAll: self.body scope: inner
       pieces := pieces addFirst: text
       bodyErrs isEmpty ifFalse: [errChunks := errChunks addFirst: bodyErrs]
