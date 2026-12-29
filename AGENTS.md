@@ -36,7 +36,7 @@ beamtalk fmt         # Format sources in place (fmt-check to verify)
 beamtalk lint        # Style and redundancy checks
 beamtalk repl        # Interactive development (auto-loads the package)
 beamtalk run         # Run an application (projects created with --app)
-just ci              # fmt + lint + build + test, as CI runs it
+just ci              # fmt + lint + build + test (CI runs the same steps; lint is non-blocking there)
 ```
 
 Dependencies: `beamtalk deps add <name>` (registry), `--git <url>` or
@@ -144,7 +144,7 @@ it from source.
 | `evaluate`, `test`, `complete` | Run expressions and tests; completion |
 | `docs`, `search_examples`, `search_classes`, `list_classes` | Class and method docs; idiomatic examples (offline) |
 | `lint`, `diagnostic_summary` | Diagnostics without a full build |
-| `try_method`, `precheck_method`, `save_method`, `save_class` | Live-patch a method, then write it back to source |
+| `read_method`, `try_method`, `precheck_method`, `save_method`, `save_class` | Read a method, live-patch it, then write it back to source. Pass the version `read_method` answers to `save_method` as `base_version` |
 | `inspect`, `list_actors`, `supervision_tree`, `actor_stats` | Look at running actors |
 | `show_codegen` | Inspect the generated Core Erlang |
 
@@ -302,22 +302,18 @@ Value subclass: Client
 ```
 
 `?#k` marks an optional key; a trailing `...` (`#{#kind => Symbol, ...}`) makes
-the shape open. Bound a type parameter with a protocol so the body may use it,
-and use `extending:` to build one protocol on another:
-
-```beamtalk
-Value subclass: Ranked(T :: Comparable)
-  field: items :: List(T) = #()
-
-  best -> T | Nil => self.items isEmpty ifTrue: [nil] ifFalse: [self.items max]
-```
+the shape open. A type parameter takes no bound: annotate the parameter or
+method argument with the protocol where the body needs it (`item :: Printable`),
+and compose protocols with an intersection type (`P & Q`).
 
 ```beamtalk
 Protocol define: Sortable
-  extending: Comparable
   /// The key used for ordering.
   sortKey -> Object
 ```
+
+To require several protocols at once, intersect them in a type annotation
+(`x :: Sortable & Comparable`). Protocols cannot extend one another.
 
 A slot that is assigned once, by an explicit lifecycle call, is `late state:`.
 Do not model it as `T | Nil = nil` and check it on every read. Leave a slot
@@ -401,6 +397,10 @@ TestCase subclass: PointTest
 
   testDivideByZero => self should: [1 / 0] raise: #badarith
 ```
+
+Assert with `self assert:equals:` and friends. A `// =>` comment in a `TestCase`
+method is not checked (the compiler warns); `// =>` asserts only in `.btscript`
+expression tests and doc examples.
 
 ## Not Smalltalk: Common Pitfalls
 
